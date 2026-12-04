@@ -192,9 +192,9 @@
   .konto { font-weight: 900; color: #0f9c86; font-size: 16px !important; }
 </style>
 <script type="importmap">{ "imports": {
-  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
-  "rapier": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.19.3/rapier.mjs" } }</script>
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/",
+  "rapier": "./vendor/rapier/rapier.mjs" } }</script>
 <script>
   // Falls beim Laden etwas schiefgeht: Fehler in der Ladeanzeige zeigen statt ewig zu warten
   const lfFail = m => { const t = document.getElementById('loadTxt'); if (t) t.textContent = 'Fehler beim Laden: ' + m + ' · Seite neu laden'; };

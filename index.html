@@ -305,7 +305,7 @@
 <script>
   // Ladebild: die Welt, in der zuletzt gespielt wurde
   try { const lies = k => JSON.parse(localStorage.getItem('lochfrass-' + k)), p = lies('profiles'), w = p && p.cur && (lies('p-' + p.cur) || {}).world;
-    document.getElementById('loading').style.backgroundImage = 'url(bilder/' + (/^[a-z]+$/.test(w) ? w : 'vorstadt') + '.webp)'; } catch {}
+    document.getElementById('loading').style.backgroundImage = 'url(bilder/' + (typeof w === 'string' && /^[a-z]+$/.test(w) ? w : 'vorstadt') + '.webp)'; } catch {}
 </script>
 <script type="module" src="js/main.js" onerror="lfFail('Spieldatei fehlt')"></script>
 </body>

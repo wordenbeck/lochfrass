@@ -629,7 +629,7 @@ export function bodenShader(m, natur = false) {
       #include <opaque_fragment>`)
       .replace('#include <fog_fragment>', `
       #ifdef USE_FOG
-        float aus = max(abs(vW.x), abs(vW.z)) - ${(MAP + 3).toFixed(1)};   // außerhalb der Karte löst sich der Boden in Dunst auf
+        float aus = length(max(abs(vW.xz) - ${(MAP + 3).toFixed(1)}, 0.0));   // Abstand zur Karte: Weiter draußen löst sich der Boden in Dunst auf
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(aus / 150.0, 0.0, 1.0) * 0.9 + smoothstep(0.0, 3.0, aus) * 0.1);
       #endif
       #include <fog_fragment>`);
@@ -642,13 +642,22 @@ export const natur = tex => { NATUR.add(tex); return tex; };
 natur(TEX.grass);
 const KANTE = new Set();   // Kacheln mit eigener, unregelmäßiger Kante: Wo sie durchsichtig sind, sieht man den Boden darunter
 export const kante = tex => { KANTE.add(tex); return tex; };
+// Riesige Fläche aus 3 × 3 Feldern. Das mittlere Feld mit der Karte bleibt klein, sonst reicht die Rechengenauigkeit
+// des Grafikchips für die hauchdünnen Schichten am Boden nicht aus (Sand, Meer, Gehweg, Straße liegen nur Millimeter auseinander).
+function riesig(w) {
+  const g = new THREE.PlaneGeometry(w, w, 3, 3), p = g.attributes.position, k = v => Math.abs(v) > w / 4 ? v : Math.sign(v) * 150;
+  for (let i = 0; i < p.count; i++) { const x = k(p.getX(i)), y = k(p.getY(i)); p.setXY(i, x, y); g.attributes.uv.setXY(i, x / w + 0.5, y / w + 0.5); }
+  return g;
+}
 export function flat(w, d, x, z, y, tex, scale, color = 0xffffff) {   // scale = Kachelgröße in Metern, auch [in x, in z]
-  const [su, sv] = Array.isArray(scale) ? scale : [scale, scale], m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), groundMat(tex, w / su, d / sv, color, NATUR.has(tex)));
+  const [su, sv] = Array.isArray(scale) ? scale : [scale, scale], m = new THREE.Mesh(w > 500 ? riesig(w) : new THREE.PlaneGeometry(w, d), groundMat(tex, w / su, d / sv, color, NATUR.has(tex)));
   if (KANTE.has(tex)) m.material.alphaTest = 0.5;
   m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
 }
+// Boden rund um die Karte: reicht weiter, als die Kamera beim größten Loch sehen kann. So kommt nie eine Kante ins Bild.
+export const umland = (tex, kachel) => flat(kachel * 240, kachel * 240, 0, 0, 0, tex, kachel);
 export function disc(r, x, z, y, tex, scale, color = 0xffffff) {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), groundMat(tex, 2 * r / scale, 2 * r / scale, color, NATUR.has(tex)));
+  const m = new THREE.Mesh(new THREE.CircleGeometry(r, r > 60 ? 200 : 40), groundMat(tex, 2 * r / scale, 2 * r / scale, color, NATUR.has(tex)));
   m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
 }
 // ================= Wasser =================
@@ -680,7 +689,7 @@ function wasserMat({ seicht = '#8be6f0', tief = '#38a9e6', ufer = '#d8c08c', mee
         #include <opaque_fragment>`)
       .replace('#include <fog_fragment>', (meer ? `
         #ifdef USE_FOG
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp((max(abs(vW.x), abs(vW.z)) - 110.0) / 240.0, 0.0, 0.75));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(length(max(abs(vW.xz) - 100.0, 0.0)) / 260.0, 0.0, 0.75));
         #endif` : '') + `
         #include <fog_fragment>`);
   };
@@ -698,7 +707,7 @@ export function teich(x, z, w, d, farben = {}) {
 }
 // Meer rund um eine Insel (Küste etwa bei ±rand), liegt knapp über dem Sand und lässt die Insel frei
 export function meer(rand, farben = {}) {
-  const g = new THREE.PlaneGeometry(760, 760).rotateX(-Math.PI / 2); g.setAttribute('aD', new THREE.Float32BufferAttribute(new Float32Array(4), 1));
+  const g = riesig(2400).rotateX(-Math.PI / 2); g.setAttribute('aD', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count), 1));
   const m = new THREE.Mesh(g, wasserMat({ ...farben, meer: rand, breit: farben.breit || 1.6 })); m.position.y = 0.006; m.receiveShadow = true; scene.add(m); return m;
 }
 // Bemalung und Schmuck am Boden (Markierungen, Bordsteine, Beete, Wege): viele Teile, EIN Mesh, verschwindet über dem Loch wie der Boden

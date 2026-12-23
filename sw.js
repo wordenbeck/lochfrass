@@ -24,24 +24,27 @@ async function fach() {
 // Mit dem Server vergleichen und bei Bedarf alles neu speichern
 async function abgleich() {
   offen = null;   // neu nachsehen: Ein anderes Projekt könnte den gemeinsamen Speicher leergeräumt haben
-  const alt = await fach(), dazu = alt ? (await alt.keys()).map(r => r.url).filter(u => u !== MARKE && !DATEIEN.includes(u)) : [];
-  let frisch;
-  try { frisch = await Promise.all([...DATEIEN, ...dazu].map(async u => [u, await fetch(u, { cache: 'no-cache' })])); } catch { return; }   // kein Internet: alles bleibt, wie es ist. no-cache: nachfragen, aber nur Geändertes übertragen
-  if (frisch.some(([, r]) => !r.ok && r.status !== 404)) return;             // Server hat gerade Schluckauf: ebenso
-  frisch = frisch.filter(([, r]) => r.ok);                                   // 404: Die Datei gibt es nicht mehr
-  if (!frisch.some(([u]) => u === START)) return;                            // ohne Startseite kein Spiel
-  if (alt) {
-    const wie = await Promise.all(frisch.map(async ([u, r]) => { const a = await alt.match(u); return !a ? 'fehlt' : await gleich(a, r.clone()) ? 'gleich' : 'anders'; }));
-    if (!wie.includes('anders')) { await Promise.all(frisch.filter((_, i) => wie[i] === 'fehlt').map(([u, r]) => alt.put(u, r))); return; }
-  }
+  const alt = await fach(), liste = [...new Set([...DATEIEN, ...(alt ? await alt.keys() : []).map(r => r.url)])].filter(u => u !== MARKE);
+  let L;   // je Datei: Adresse, Antwort, Lage
+  try {
+    L = await Promise.all(liste.map(async u => {
+      const a = alt && await alt.match(u), tag = a && a.headers.get('etag');   // etag = Kennung der gespeicherten Datei. Passt sie noch, antwortet der Server nur „304, unverändert“
+      const r = await fetch(u, tag ? { cache: 'no-store', headers: { 'If-None-Match': tag } } : { cache: 'no-cache' });
+      if (r.status === 304) return [u, a, 'gleich'];
+      if (r.status === 404) return [u, r, 'weg'];
+      if (!r.ok) throw new Error(u);
+      return [u, r, !a ? 'fehlt' : await gleich(a, r.clone()) ? 'neue Kennung' : 'anders'];
+    }));
+  } catch { return; }   // kein Internet oder Schluckauf beim Server: Alles bleibt, wie es ist
+  if (L.some(([u, , l]) => u === START && l === 'weg')) return;
+  if (alt && !L.some(([, , l]) => l === 'anders')) { await Promise.all(L.filter(([, , l]) => l === 'fehlt' || l === 'neue Kennung').map(([u, r]) => alt.put(u, r))); return; }
   const jetzt = String(Date.now()), name = VOR + jetzt, neu = await caches.open(name);
-  await Promise.all(frisch.map(([u, r]) => neu.put(u, r)));
+  await Promise.all(L.filter(([, , l]) => l !== 'weg').map(([u, r]) => neu.put(u, r)));
   await neu.put(MARKE, new Response('ja'));
   offen = neu; nr = jetzt;
   for (const k of await caches.keys()) if (k.startsWith(VOR) && k < name) await caches.delete(k);
 }
 async function gleich(a, b) {
-  const e = a.headers.get('etag'); if (e && e === b.headers.get('etag')) return true;
   const [x, y] = (await Promise.all([a.arrayBuffer(), b.arrayBuffer()])).map(p => new Uint8Array(p));
   return x.length === y.length && x.every((v, i) => v === y[i]);
 }

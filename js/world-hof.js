@@ -1,5 +1,5 @@
 // Lochfrass! – Welt 3: Bauernhof (Höfe, Felder, Weiden, Dorf; Endboss Windmühle)
-import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, add, cBox, cCyl, cBall, cHull, flat, roadNet, edgeRing, hecke,
+import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, add, cBox, cCyl, cBall, cHull, flat, umland, roadNet, edgeRing, hecke,
   person, bench, building, satteldach, scatter, freeSpot, canvasTex, kante, shade, laneOf, MAT, ROOF_MAT, C, TEX, walkState, blocked, bush, lamp, blaetter,
   wheels, addBoss, tube, teich, extrudeXY, lathe, ringGeo, bogen, ruderboot, LR, lpick, chance, geparkt, strassenOrdnen, neig, kreis,
   gl, leucht, nass, zart, stripes, sway, spin, legs, nickZ, wedel, kuerbisRippe } from './kit.js';
@@ -374,7 +374,7 @@ function windmill(x, z) {
 // ---------- Welt bauen ----------
 export function create() {
   setSeed(33);
-  flat(600, 600, 0, 0, 0, TEX.grass, 9);
+  umland(TEX.grass, 9);
   roadNet({ walk: null, road: [WEG(false), WEG(true)], roadScale: [14, 7], marks: false, curbs: false });
   edgeRing(['#4fb83a', '#5ccf3f', '#3e9e35'], undefined, undefined, undefined, undefined, hecke);
   const PLAZAS = ['-15,15', '45,-15', '-75,45', '75,75', '15,-75'];

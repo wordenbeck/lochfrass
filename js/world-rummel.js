@@ -1,5 +1,5 @@
 // Lochfrass! – Welt 4: Rummelplatz (Buden, Fahrgeschäfte, Zirkus; Endboss Freifallturm)
-import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, add, cBox, cCyl, cBall, cCone, cHull, flat, roadNet, edgeRing, blocked, bodenTeile, natur,
+import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, add, cBox, cCyl, cBall, cCone, cHull, flat, umland, roadNet, edgeRing, blocked, bodenTeile, natur,
   person, sitzer, gruppe, schirm, schrift, bin, lamp, bench, tree, bush, building, scatter, freeSpot, canvasTex, speckle, shade, laneOf, geparkt, strassenOrdnen, MAT, TEX, walkState, wheels, addBoss,
   tube, lathe, extrudeXY, stripes, stab, auf, neig, kreis, LR, lpick, chance, gl, leucht, zart, legs, sway, spin, spinZ, funkel, gondel, hopp, blink, flagge, wurf, kuerbisRippe } from './kit.js';
 
@@ -406,7 +406,7 @@ function ballonrand(x, z, k, c) {
 // ---------- Welt bauen ----------
 export function create() {
   setSeed(44);
-  flat(600, 600, 0, 0, 0, PLATZ, 10); BODEN.length = 0;
+  umland(PLATZ, 10); BODEN.length = 0;
   roadNet({ walk: null, road: PFLASTER, roadScale: 6, marks: false, curbs: true, curbColor: '#ffffff' });
   edgeRing(BAL, [0.9, 1.3], GE.sph, 2.6, 3.5, ballonrand);
   const PLAZAS = ['15,15', '-45,15', '45,-45', '-75,-75', '75,75'];

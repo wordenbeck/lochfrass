@@ -1,5 +1,5 @@
 // Lochfrass! – Welt 1: Vorstadt
-import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, add, cBox, cCyl, cBall, cCone, TEX, flat, roadNet, edgeRing,
+import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, add, cBox, cCyl, cBall, cCone, TEX, flat, umland, roadNet, edgeRing,
   person, bin, lamp, bench, tree, pine, bush, building, scatter, freeSpot, isFree, blocked, setBoss, canvasTex, toon, C, laneOf, MAT,
   shade, chance, lpick, teich, wheels, gl, leucht, nass, zart, geparkt, strassenOrdnen, PWall, stripes, hecke, bogen } from './kit.js';
 import { decoFlat, flowerBed, arrow, manhole, flushDeco, garden, parasol, swing, sandbox, slide, seesaw, stall, duck,
@@ -136,7 +136,7 @@ function boss(x, z) {
 
 export function create() {
   setSeed(7);
-  flat(600, 600, 0, 0, 0, TEX.grass, 9);
+  umland(TEX.grass, 9);
   roadNet();
   edgeRing(['#4fb83a', '#5ccf3f'], undefined, undefined, undefined, undefined, hecke);
   const PLAZAS = ['15,-15', '-45,45', '75,-45', '-75,-75', '45,75'];

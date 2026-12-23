@@ -1,5 +1,5 @@
 // Lochfrass! – Welt 5: Mondbasis (Kuppeln, Module, Rover, Kristalle; Endboss Rakete; wenig Schwerkraft)
-import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, LR, lpick, chance, P, GE, build, add, cBox, cCyl, cBall, cCone, cHull, flat, disc, roadNet, edgeRing, bodenTeile, natur,
+import { THREE, scene, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, LR, lpick, chance, P, GE, build, add, cBox, cCyl, cBall, cCone, cHull, flat, disc, roadNet, edgeRing, bodenTeile, natur,
   lamp, building, scatter, freeSpot, canvasTex, speckle, shade, laneOf, geparkt, strassenOrdnen, MAT, NO_OUTLINE, walkState, wheels, addBoss, tube, lathe, extrudeXY, bogen, stab, auf, neig, kreis, gruppe, kippen, schrift,
   gl, leucht, zart, legs, arms, blink } from './kit.js';
 
@@ -353,10 +353,19 @@ function felsrand(x, z, k, c) {
   return p;
 }
 
+// Der Mond ist klein und rund: Mit großem Loch siehst du ganz außen den Horizont, davor einen hellen Saum und dahinter die Sterne
+function mondrund(r) {
+  disc(r, 0, 0, 0, MOON, 12);
+  const g = new THREE.RingGeometry(r - 26, r + 0.6, 200, 3).rotateX(-HI), p = g.attributes.position, f = [];
+  for (let i = 0; i < p.count; i++) { const k = Math.max(0, (Math.hypot(p.getX(i), p.getZ(i)) - r + 26) / 26.6); f.push(0.5, 0.6, 1, k ** 3 * 0.85); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(f, 4));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false, depthWrite: false })); m.position.y = 0.05; scene.add(m);
+}
+
 // ---------- Welt bauen ----------
 export function create() {
   setSeed(55);
-  flat(600, 600, 0, 0, 0, MOON, 12); BODEN.length = 0;
+  mondrund(216); BODEN.length = 0;
   roadNet({ walk: null, road: TRACK, roadScale: 6, marks: true, markColor: '#7fe3ff', curbs: true, curbColor: '#9aa3b5' });
   edgeRing(['#8a8fa3', '#a3a8bb', '#73788c'], [1.4, 2.0], GE.dodec, 2.6, 3.5, felsrand);
   for (const rc of ROADS) for (let t = -MAP + 1.5; t < MAP; t += 3) { if (ROADS.some(r => Math.abs(t - r) < 5)) continue;   // Lichtleisten auf den Bordkanten

@@ -321,7 +321,7 @@ export function avatarMesh(ding) { ding.real(); ding.castShadow = ding.receiveSh
 
 // ================= Renderer, Licht, Schatten =================
 export const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
-export const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 2, 700);
+export const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 2, 1400);
 let dpr = Math.min(devicePixelRatio, 2);
 export let sun = null;
 // Schatten: vier Messpunkte weich gemischt statt der 17 von three.js (viel schneller, saubere Comic-Kante)

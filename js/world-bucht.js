@@ -5,6 +5,9 @@ import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, ad
   gl, leucht, nass, zart, stripes, sway, schaukel, legsX, flagge, neig, kreis, schirm } from './kit.js';
 
 export const env = { sky: ['#47b9ff', '#d8f2f6'], fog: 0xd8f2f6, hemi: [0xffffff, 0xf2d9a6, 1.6], sun: [0xfff1d6, 2.3], gravity: -30, dust: 0xf6e2b0,
+  // Stufen: wie viele XP jede Stufe braucht (eingemessen, siehe PLAN.md) und was ab Stufe 2, 3, 4 … neu hineinpasst
+  xp: [9, 20, 20, 60, 110, 130, 290, 600],
+  passt: ['Boote und Sandburgen', 'Strandkörbe', 'Buggys und Sonnenschirme', 'Palmen und Container', 'Brunnen und Hütten', 'Häuser', 'Hotels'],
   erde: { rand: '#f7e3a4', schichten: ['#e6c47c', '#d2a25c', '#a98a6a', '#66667a'], stein: ['#fff1d0', '#d9c3a0', '#a39a90'], fund: 'muschel' } };
 
 const SAND = natur(canvasTex(512, (x, s) => { x.fillStyle = '#f6dc9c'; x.fillRect(0, 0, s, s); speckle(x, s, '214,180,110', .4, 1300, 2); speckle(x, s, '255,248,225', .55, 900, 2);

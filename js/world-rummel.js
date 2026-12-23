@@ -4,6 +4,9 @@ import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, ad
   tube, lathe, extrudeXY, stripes, stab, auf, neig, kreis, LR, lpick, chance, gl, leucht, zart, legs, sway, spin, spinZ, funkel, gondel, hopp, blink, flagge, wurf, kuerbisRippe } from './kit.js';
 
 export const env = { sky: ['#5aa8ff', '#ffe3f1'], fog: 0xffe3f1, hemi: [0xffffff, 0xf0c8d8, 1.6], sun: [0xfff0e0, 2.2], gravity: -30, dust: 0xf6e2c0,
+  // Stufen: wie viele XP jede Stufe braucht (eingemessen, siehe PLAN.md) und was ab Stufe 2, 3, 4 … neu hineinpasst
+  xp: [9, 20, 30, 55, 130, 160, 230, 450],
+  passt: ['Büsche', 'Autoscooter und Ballons', 'Bimmelbahnen', 'Wohnwagen und Bäume', 'Buden', 'Karussells', 'Zirkuszelte und Riesenräder'],
   erde: { rand: '#e2cfa6', schichten: ['#bd8f5e', '#9c6b42', '#7d6a5e', '#544c60'], stein: ['#d9c7a8', '#a39a90', '#8b8894'], fund: 'muenze' } };
 
 const HI = Math.PI / 2, GOLD = '#ffd23f', LICHT = '#fff3a8', GRAU = '#aab2c0', DUNKEL = '#3a4152', HOLZ = '#c98a52', CREME = '#fff6e6';
@@ -143,7 +146,7 @@ const teddy = (parts, c, x, y, z, s) => { const h = '#fff3df', p = [P(GE.perle, 
   for (const q of [-1, 1]) p.push(P(GE.blob, c, q * 0.17, 0.91, 0, 0.09), P(GE.blob, INK, q * 0.09, 0.78, 0.18, 0.03), P(GE.blob, c, q * 0.26, 0.38, 0.1, 0.1), P(GE.blob, c, q * 0.15, 0.08, 0.17, 0.12)); parts.push(...gruppe(p, x, y, z, 0, s)); };
 function booth(x, z, ry = 0) {   // Bude: Dosenwerfen, Losbude oder Imbiss. Streifendach mit Volant, Leuchtschild, Tresen, jemand bedient
   const c = pick(['#ff5a4e', '#4f8bff', '#2fd3b9', '#ff7ac6', '#9b6bff', '#ff8a3d']), w = R(3.2, 4), d = 2.6, k = rnd(), d2 = shade(c, 0.78), sc = pick(['#ffd23f', '#ffffff', '#2fd3b9']);
-  const parts = [P(GE.box, '#8a93a5', 0, 0.06, 0, w + 0.06, 0.12, d + 0.06), P(GE.box, d2, 0, 1.45, -d / 2 + 0.06, w, 2.7, 0.12), P(GE.box, CREME, 0, 1.14, d / 2 - 0.2, w + 0.16, 0.09, 0.62), P(GE.box, GOLD, 0, 1.08, d / 2 + 0.09, w + 0.1, 0.05, 0.05), P(GE.box, '#5a4a6a', 0, 0.62, d / 2 - 0.24, w - 0.1, 1.0, 0.1)];
+  const parts = [P(GE.box, '#8a93a5', 0, 0.06, 0, w + 0.06, 0.12, d + 0.06), P(GE.box, d2, 0, 1.45, -d / 2 + 0.06, w - 0.02, 2.7, 0.12), P(GE.box, CREME, 0, 1.14, d / 2 - 0.2, w + 0.16, 0.09, 0.62), P(GE.box, GOLD, 0, 1.08, d / 2 + 0.09, w + 0.1, 0.05, 0.05), P(GE.box, '#5a4a6a', 0, 0.62, d / 2 - 0.24, w - 0.1, 1.0, 0.1)];
   for (let i = 0; i < 8; i++) { const a = -w / 2 + (i + 0.5) * w / 8, f = i % 2 ? '#ffffff' : c;
     parts.push(P(GE.box, f, a, 0.6, d / 2 - 0.16, w / 8, 0.96, 0.08), P(GE.box, f, a, 3.12, 0.72, w / 8 + 0.01, 0.07, 2.28, 0.355), P(GE.box, f, a, 3.2, -0.93, w / 8 + 0.01, 0.07, 1.36, -0.5), P(LAPPEN, f, a, 2.75, 1.78, w / 8, 0.44, 0.05)); }   // Tresen, Dachbahnen vorn und hinten, Volant
   for (let i = 1; i < 7; i++) parts.push(zart(P(GE.box, shade(d2, 0.82), -w / 2 + i * w / 7, 1.45, -d / 2 - 0.005, 0.035, 2.6, 0.02)));
@@ -155,7 +158,7 @@ function booth(x, z, ry = 0) {   // Bude: Dosenwerfen, Losbude oder Imbiss. Stre
   if (k < 0.33) { parts.push(P(GE.box, HOLZ, -w * 0.12, 1.28, sz, 1.5, 0.08, 0.5), P(GE.box, '#8a5634', -w * 0.12, 0.7, sz, 1.4, 1.1, 0.4));   // Dosenpyramide, Bälle
     for (let i = 0; i < 6; i++) { const f = pick(['#ff4136', '#4f8bff', '#ffd23f', '#3fae4b']), r = i < 3 ? 0 : i < 5 ? 1 : 2, a = -w * 0.12 + (i - [1, 3.5, 5][r]) * 0.33, y = 1.47 + r * 0.31; parts.push(P(GE.cylLo, f, a, y, sz, 0.14, 0.29, 0.14), P(GE.cylLo, '#e3e7ee', a, y, sz, 0.145, 0.1, 0.145)); }
     for (let i = 0; i < 3; i++) parts.push(P(GE.perle, i % 2 ? '#ffffff' : '#ff8a3d', -w * 0.3 + i * 0.22, 1.27, 1.1, 0.09)); }
-  else if (k < 0.66) { for (let i = 0; i < 3; i++) teddy(parts, pick(['#c98a52', '#ff7ac6', '#ffd23f', '#a8dcf5']), -0.95 + i * 0.85, 1.55, -0.85, 1.05); parts.push(P(GE.box, HOLZ, 0, 1.5, -0.9, w - 0.3, 0.08, 0.6), P(EIMER, '#ff5a4e', -w * 0.25, 1.35, 1.05, 0.22, 0.32, 0.22), P(GE.cyl, '#ffffff', -w * 0.25, 1.47, 1.05, 0.2, 0.08, 0.2)); for (let i = 0; i < 6; i++) parts.push(P(GE.box, BAL[i], -w * 0.25 + Math.cos(i) * 0.1, 1.54, 1.05 + Math.sin(i * 2) * 0.1, 0.12, 0.05, 0.05, 0, i, 0.4)); }
+  else if (k < 0.66) { for (let i = 0; i < 3; i++) teddy(parts, pick(['#c98a52', '#ff7ac6', '#ffd23f', '#a8dcf5']), -0.95 + i * 0.85, 1.55, -0.85, 1.05); parts.push(P(GE.box, HOLZ, 0, 1.5, -0.9, w - 0.3, 0.08, 0.6), P(EIMER, '#ff5a4e', -w * 0.25, 1.35, 1.05, 0.22, 0.32, 0.22), P(GE.cyl, '#ffffff', -w * 0.25, 1.48, 1.05, 0.2, 0.08, 0.2)); for (let i = 0; i < 6; i++) parts.push(P(GE.box, BAL[i], -w * 0.25 + Math.cos(i) * 0.1, 1.54, 1.05 + Math.sin(i * 2) * 0.1, 0.12, 0.05, 0.05, 0, i, 0.4)); }
   else { parts.push(P(GE.box, GRAU, -w * 0.2, 1.24, 0.95, 1.0, 0.1, 0.42), P(GE.box, DUNKEL, -w * 0.2, 1.3, 0.95, 0.92, 0.03, 0.36), P(GE.cylLo, '#ff4136', -w * 0.42, 1.34, 1.12, 0.055, 0.3, 0.055), P(GE.cylLo, GOLD, -w * 0.42 + 0.14, 1.34, 1.12, 0.055, 0.3, 0.055), P(GE.cone, '#ff4136', -w * 0.42, 1.53, 1.12, 0.04, 0.08, 0.04), P(GE.cone, GOLD, -w * 0.42 + 0.14, 1.53, 1.12, 0.04, 0.08, 0.04)); for (let i = 0; i < 5; i++) parts.push(P(GE.cylLo, i % 2 ? '#b5492e' : '#cc5f3c', -w * 0.2 - 0.36 + i * 0.18, 1.35, 0.95, 0.045, 0.3, 0.045, HI)); }
   return add(build(parts), x, z, { v: 11, ry, cols: [cBox(w / 2, 1.6, d / 2, 0, 1.6)], fade: true });
 }
@@ -210,7 +213,7 @@ export function train(x, z, ry, drive) {   // Bimmelbahn (vorne = +x): Lok mit K
     for (const a of [0.04, 0.6]) parts.push(P(GE.box, GOLD, a, 1.58, q * 0.56, 0.06, 0.82, 0.06)); for (const a of [-1.76, -1.02, -0.28]) parts.push(P(GE.box, '#ffffff', a, 1.36, q * 0.6, 0.05, 1.2, 0.05));
     for (let i = 0; i < 6; i++) parts.push(P(LAPPEN, i % 2 ? GOLD : dc === '#ffffff' ? '#ff5a4e' : dc, -1.77 + i * 0.3, 1.96, q * 0.76, 0.3, 0.26, 0.04)); }
   for (const a of [-1.5, -0.8]) { parts.push(P(GE.box, HOLZ, a, 0.9, 0, 0.36, 0.08, 1.1), P(GE.box, HOLZ, a - 0.2, 1.1, 0, 0.07, 0.42, 1.1)); for (const q of [-0.28, 0.28]) if (chance(0.6)) parts.push(...gruppe(sitzer(), a - 0.02, 0.94, q, HI)); }
-  wheels(parts, [[1.32, 0.56], [0.42, 0.56], [1.32, -0.56], [0.42, -0.56]], 0.31, 0.14, '#2a2d36', GOLD); wheels(parts, [[-0.6, 0.56], [-1.44, 0.56], [-0.6, -0.56], [-1.44, -0.56]], 0.25, 0.12, '#2a2d36', GOLD);
+  wheels(parts, [[1.32, 0.58], [0.42, 0.58], [1.32, -0.58], [0.42, -0.58]], 0.31, 0.14, '#2a2d36', GOLD); wheels(parts, [[-0.6, 0.56], [-1.44, 0.56], [-0.6, -0.56], [-1.44, -0.56]], 0.25, 0.12, '#2a2d36', GOLD);
   return add(build(parts), x, z, { v: 14, ry, cols: [cBox(1.85, 0.55, 0.7, 0, 0.55), cBox(0.5, 0.55, 0.65, 0.3, 1.6)], ...(drive ? { drive } : {}) });
 }
 
@@ -242,7 +245,7 @@ function carousel(x, z) {   // Karussell: drehende Scheibe mit acht Pferden + Da
 const DACH_K = lathe([[5.0, 0.3], [3.7, 0.72], [2.3, 1.42], [1.1, 2.2], [0.3, 2.8]], 32);
 const KORB = lathe([[0.3, -1.36], [0.52, -1.26], [0.64, -0.98], [0.66, -0.72], [0.57, -0.72], [0.5, -1.02], [0, -1.1]], 14);
 function ferris(x, z) {   // Riesenrad: dreht sich langsam, Gondeln bleiben aufrecht. Hoch und schmal, kippt um
-  const R0 = 6.5, hy = 8, dreh = t => spinZ(t, hy), parts = [P(GE.box, '#8a93a5', 0, 0.12, 0, 10.5, 0.24, 3.8), P(GE.box, HOLZ, 0, 0.31, 0, 10.2, 0.16, 3.5), P(GE.box, GRAU, 0, 0.12, 2.1, 2.4, 0.24, 0.5), P(GE.cyl, DUNKEL, 0, hy, 0, 0.3, 3.1, 0.3, HI)];
+  const R0 = 6.5, hy = 8, dreh = t => spinZ(t, hy), parts = [P(GE.box, '#8a93a5', 0, 0.12, 0, 10.5, 0.24, 3.8), P(GE.box, HOLZ, 0, 0.31, 0, 10.2, 0.16, 3.5), P(GE.box, GRAU, 0, 0.11, 2.1, 2.4, 0.22, 0.5), P(GE.cyl, DUNKEL, 0, hy, 0, 0.3, 3.1, 0.3, HI)];
   for (let i = 1; i < 16; i++) parts.push(zart(P(GE.box, '#a56d3d', -5.1 + i * 0.6375, 0.392, 0, 0.04, 0.01, 3.5)));
   for (const s of [-1, 1]) {
     for (const q of [-1, 1]) { parts.push(stab(GE.box, '#ffffff', [q * 4.6, 0.38, s * 1.5], [0, hy, s * 1.32], 0.26), P(GE.box, '#ff5a4e', q * 4.6, 0.5, s * 1.5, 0.6, 0.26, 0.5), stab(GE.box, '#e3e7ee', [q * 3.46, 2.28, s * 1.455], [-q * 2.0, 4.7, s * 1.4], 0.1)); }

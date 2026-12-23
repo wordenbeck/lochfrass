@@ -2,18 +2,19 @@
 // Alles ist für ein Loch mit Radius 1 gebaut und wird mit dem Loch mitskaliert. Norden (−z) = oben im Bild.
 import { THREE, P, GE, build, INK, canvasTex, NO_OUTLINE } from './kit.js';
 import { avatarMesh } from './render.js';
+import { augenBauen } from './gesicht.js';
 
 export const AVATARS = [
-  { id: 'dino', name: 'Dino', emoji: '🦖', pts: 5000, cols: ['#4cc552', '#3aa346', '#4cc552', '#2f8f3a'] },
-  { id: 'hai', name: 'Hai', emoji: '🦈', pts: 20000, cols: ['#6f92ad', '#9bbcd3'] },
-  { id: 'frosch', name: 'Frosch', emoji: '🐸', pts: 40000, cols: ['#7ed957', '#5cb83f'] },
-  { id: 'krake', name: 'Krake', emoji: '🐙', pts: 70000, cols: ['#b05cff', '#d391ff'] },
-  { id: 'drache', name: 'Drache', emoji: '🐉', pts: 110000, cols: ['#e63946', '#9d1b28', '#e63946', '#ff8a3d'] },
-  { id: 'monster', name: 'Monster', emoji: '👾', pts: 160000, cols: ['#7b5cff', '#a58bff'] },
-  { id: 'robo', name: 'Roboter', emoji: '🤖', pts: 220000, cols: ['#b8c0cf', '#7d8799'], spin: 0.4 },
-  { id: 'ufo', name: 'UFO', emoji: '🛸', pts: 300000, cols: ['#c9d1e0', '#39e58c', '#c9d1e0', '#9b6bff'], spin: 1.2 },
-  { id: 'vulkan', name: 'Vulkan', emoji: '🌋', pts: 400000, cols: ['#ff5a1f', '#ffb000'], spin: 0.5, pulse: true },
-  { id: 'schwarz', name: 'Schwarzes Loch', emoji: '🌀', pts: 500000, cols: ['#ffb347', '#fff1c1', '#ff7b00'], spin: 2, pulse: true },
+  { id: 'dino', name: 'Dino', emoji: '🦖', pts: 2000, cols: ['#4cc552', '#3aa346', '#4cc552', '#2f8f3a'] },
+  { id: 'hai', name: 'Hai', emoji: '🦈', pts: 8000, cols: ['#6f92ad', '#9bbcd3'] },
+  { id: 'frosch', name: 'Frosch', emoji: '🐸', pts: 18000, cols: ['#7ed957', '#5cb83f'] },
+  { id: 'krake', name: 'Krake', emoji: '🐙', pts: 32000, cols: ['#b05cff', '#d391ff'] },
+  { id: 'drache', name: 'Drache', emoji: '🐉', pts: 50000, cols: ['#e63946', '#9d1b28', '#e63946', '#ff8a3d'] },
+  { id: 'monster', name: 'Monster', emoji: '👾', pts: 75000, cols: ['#7b5cff', '#a58bff'] },
+  { id: 'robo', name: 'Roboter', emoji: '🤖', pts: 105000, cols: ['#b8c0cf', '#7d8799'], spin: 0.4 },
+  { id: 'ufo', name: 'UFO', emoji: '🛸', pts: 140000, cols: ['#c9d1e0', '#39e58c', '#c9d1e0', '#9b6bff'], spin: 1.2 },
+  { id: 'vulkan', name: 'Vulkan', emoji: '🌋', pts: 190000, cols: ['#ff5a1f', '#ffb000'], spin: 0.5, pulse: true },
+  { id: 'schwarz', name: 'Schwarzes Loch', emoji: '🌀', pts: 250000, cols: ['#ffb347', '#fff1c1', '#ff7b00'], spin: 2, pulse: true },
 ];
 for (const a of AVATARS) a.avatar = true;
 
@@ -26,65 +27,49 @@ const teethRing = (parts, n, r, y, w, l, skip = null, off = 0, col) => {
   for (let i = 0; i < n; i++) { const a = off + i / n * TAU; if (skip && skip(a)) continue; parts.push(tooth(a, r, y, w, l, col)); }
 };
 const isNorth = (a, w = 0.7) => Math.abs(Math.atan2(Math.sin(a - NORTH), Math.cos(a - NORTH))) < w;
-// Augen: Weiß + Pupillen als eigenes Mesh (zum Blinzeln und Schauen)
-function eyePair(g, { dx = 0.34, z = -1.2, y = 0.24, r = 0.2, white = '#ffffff', pupil = INK, pr = 0.5, slit = false, n = 2 } = {}) {
-  const w = [], p = [];
-  const xs = n === 3 ? [-dx, 0, dx] : [-dx, dx];
-  xs.forEach((x, i) => {
-    const rr = n === 3 && i === 1 ? r * 1.25 : r, zz = n === 3 && i === 1 ? z - 0.08 : z;
-    w.push(P(GE.sph, white, x, y, zz, rr));
-    p.push(slit ? P(GE.box, pupil, x, y + rr * 0.35, zz + rr * 0.72, rr * 0.22, rr * 1.2, rr * 0.3) : P(GE.sph, pupil, x, y + rr * 0.3, zz + rr * 0.68, rr * pr));
-  });
-  const eyes = new THREE.Group(), wm = avatarMesh(build(w)), pm = avatarMesh(build(p));
-  eyes.add(wm, pm); g.add(eyes);
-  return { eyes, pm, blinkT: 2 + Math.random() * 3 };
-}
-function blink(e, t, dt) {
-  e.blinkT -= dt;
-  const k = e.blinkT < 0 ? Math.max(0.1, Math.abs(e.blinkT + 0.09) / 0.09) : 1;
-  e.eyes.scale.y = k; if (e.blinkT < -0.18) e.blinkT = 2.5 + Math.random() * 3;
-}
+// Augen: gucken, blinzeln und staunen von selbst (gesicht.js)
+const augen = (farbe, dx, z, y, r, o = {}) => augenBauen(o.drei ? [[-dx, y, z, r, -1], [0, y, z - 0.08, r * 1.25, 1], [dx, y, z, r, 1]] : [[-dx, y, z, r, -1], [dx, y, z, r, 1]], { farbe, ...o });
 const add = (g, parts) => { const m = avatarMesh(build(parts)); g.add(m); return m; };
 
 // Baut die Deko für einen Avatar. Rückgabe: Gruppe + Animation (t = Zeit, dt, h = Loch)
 export function makeDeco(av) {
   const g = new THREE.Group(), parts = [];
-  let anim = () => {};
+  let anim = () => {}, blick = null;
   if (av.id === 'dino') {
     teethRing(parts, 16, 0.99, 0.09, 0.06, 0.22, a => isNorth(a, 0.5));
     for (const a of [-2.45, -2.0, NORTH, -1.15, -0.7]) { const [x, z] = at(a, 1.33), hh = a === NORTH ? 0.5 : 0.38;
       parts.push(P(GE.cone, '#ffb000', x, hh / 2, z, 0.13, hh, 0.13)); }
     for (const s of [-1, 1]) parts.push(P(GE.sph, '#3aa346', s * 0.34, 0.16, -1.24, 0.27, 0.22, 0.27));
     add(g, parts);
-    const e = eyePair(g, { dx: 0.34, z: -1.22, y: 0.27, r: 0.17 });
-    anim = (t, dt) => blink(e, t, dt);
+    blick = augen('#3aa346', 0.34, -1.2, 0.27, 0.2);
   } else if (av.id === 'hai') {
     teethRing(parts, 22, 0.99, 0.09, 0.055, 0.2);
     teethRing(parts, 22, 0.9, 0.06, 0.045, 0.15, null, Math.PI / 22);
     add(g, parts);
     const fin = new THREE.Group(), fm = add(fin, [P(GE.fin, '#6f92ad', 1.42, 0, 0, 0.7, 0.75, 1, 0, Math.PI / 2, 0), P(GE.fin, '#ffffff', 1.42, 0, 0, 0.42, 0.22, 1.25, 0, Math.PI / 2, 0)]);
     void fm; g.add(fin);
+    blick = augen('#55768f', 0.5, -1.08, 0.12, 0.17, { pupille: 0.42 });
     anim = (t, dt) => { fin.rotation.y += dt * 1.1; fin.position.y = Math.sin(t * 3) * 0.03; };
   } else if (av.id === 'frosch') {
     for (const s of [-1, 1]) { parts.push(P(GE.sph, '#6cc84a', s * 0.44, 0.18, -1.12, 0.36, 0.32, 0.36), P(GE.sph, '#ff9fb7', s * 1.12, 0.05, 0.35, 0.22, 0.08, 0.16)); }
     add(g, parts);
-    const e = eyePair(g, { dx: 0.44, z: -1.14, y: 0.36, r: 0.24, pr: 0.55 });
+    blick = augen('#6cc84a', 0.44, -1.12, 0.36, 0.27);
     const tongue = new THREE.Group(), tm = add(tongue, [P(GE.box, '#ff6f91', 0, 0, 0.5, 0.16, 0.05, 1), P(GE.sph, '#ff6f91', 0, 0, 1, 0.16, 0.07, 0.16)]);
     void tm; tongue.position.y = 0.12; tongue.scale.z = 0.001; g.add(tongue);
     let tt = 2;
-    anim = (t, dt) => { blink(e, t, dt); tt -= dt; const k = tt < 0 ? Math.sin(Math.min(1, -tt / 0.35) * Math.PI) : 0;
+    anim = (t, dt) => { tt -= dt; const k = tt < 0 ? Math.sin(Math.min(1, -tt / 0.35) * Math.PI) : 0;
       tongue.scale.z = Math.max(0.001, k * 1.9); tongue.visible = k > 0.01; if (tt < -0.35) tt = 2.5 + Math.random() * 2.5; };
   } else if (av.id === 'krake') {
     parts.push(P(GE.sph, '#b05cff', 0, 0.12, -1.38, 0.62, 0.32, 0.42));
     add(g, parts);
-    const e = eyePair(g, { dx: 0.26, z: -1.28, y: 0.36, r: 0.15 });
+    blick = augen('#b05cff', 0.26, -1.26, 0.36, 0.18);
     const arms = [];
     for (let i = 0; i < 7; i++) {
       const a = NORTH + 0.95 + i / 6 * (TAU - 1.9), arm = new THREE.Group(), tp = [];
       [[1.12, 0.17], [1.36, 0.145], [1.58, 0.115], [1.76, 0.085]].forEach(([r, s], k) => tp.push(P(GE.sph, k % 2 ? '#c27aff' : '#b05cff', r, 0.08, 0, s, s * 0.7, s)));
       add(arm, tp); arm.rotation.y = -a; g.add(arm); arms.push({ arm, a, ph: i * 0.9 });
     }
-    anim = (t, dt) => { blink(e, t, dt); for (const k of arms) { k.arm.rotation.y = -k.a + Math.sin(t * 2.2 + k.ph) * 0.18; k.arm.rotation.x = Math.sin(t * 3 + k.ph) * 0.12; } };
+    anim = (t, dt) => { for (const k of arms) { k.arm.rotation.y = -k.a + Math.sin(t * 2.2 + k.ph) * 0.18; k.arm.rotation.x = Math.sin(t * 3 + k.ph) * 0.12; } };
   } else if (av.id === 'drache') {
     teethRing(parts, 14, 0.99, 0.09, 0.06, 0.2, a => isNorth(a, 0.55), 0, '#fff6d6');
     for (let i = 0; i < 12; i++) { const a = NORTH + 0.75 + i / 11 * (TAU - 1.5), [x, z] = at(a, 1.22);
@@ -92,19 +77,18 @@ export function makeDeco(av) {
     for (const s of [-1, 1]) { parts.push(P(GE.cone, '#fff1c9', s * 0.38, 0.42, -1.42, 0.1, 0.55, 0.1, -0.6, 0, s * -0.25),
       P(GE.sph, '#c62a37', s * 0.34, 0.16, -1.24, 0.27, 0.2, 0.27)); }
     add(g, parts);
-    const e = eyePair(g, { dx: 0.34, z: -1.22, y: 0.27, r: 0.16, white: '#ffd23f', slit: true });
+    blick = augen('#c62a37', 0.34, -1.2, 0.27, 0.19, { weiss: '#ffd23f', schlitz: true, pupille: 0.6 });
     const smoke = [];
     const sm = new THREE.MeshToonMaterial({ color: 0x9aa0aa, transparent: true, opacity: 0.85 }); sm.userData = NO_OUTLINE;
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(GE.sph, sm); m.scale.setScalar(0.001); g.add(m); smoke.push({ m, t: i * 0.35 }); }
-    anim = (t, dt) => { blink(e, t, dt); for (const s of smoke) { s.t += dt; const k = (s.t % 1.4) / 1.4;
+    anim = (t, dt) => { for (const s of smoke) { s.t += dt; const k = (s.t % 1.4) / 1.4;
       s.m.position.set((k < 0.5 ? -0.12 : 0.12) + Math.sin(s.t * 3) * 0.05, 0.25 + k * 1.1, -1.05 - k * 0.3); s.m.scale.setScalar(0.05 + Math.sin(k * Math.PI) * 0.16); } };
   } else if (av.id === 'monster') {
     for (let i = 0; i < 44; i++) { const a = i / 44 * TAU + Math.random() * 0.05, r = 1.1 + Math.random() * 0.12, [x, z] = at(a, r), s = 0.1 + Math.random() * 0.08;
       parts.push(P(GE.sphLo, i % 3 ? '#7b5cff' : '#9e85ff', x, s * 0.6, z, s)); }
     for (const a of [1.25, 1.9]) parts.push(tooth(a, 0.97, 0.1, 0.1, 0.36));
     add(g, parts);
-    const e = eyePair(g, { dx: 0.42, z: -1.2, y: 0.3, r: 0.17, n: 3 });
-    anim = (t, dt) => { blink(e, t, dt); e.pm.position.set(Math.sin(t * 2.3) * 0.03, 0, Math.cos(t * 1.7) * 0.03); };
+    blick = augen('#7b5cff', 0.42, -1.18, 0.3, 0.19, { drei: true });
   } else if (av.id === 'robo') {
     for (let i = 0; i < 8; i++) { const [x, z] = at(i / 8 * TAU + 0.2, 1.075); parts.push(P(GE.sphLo, '#4b5262', x, 0.1, z, 0.045)); }
     parts.push(P(GE.cylLo, '#4b5262', 0, 0.45, -1.32, 0.03, 0.9, 0.03), P(GE.rbox, '#7d8799', 0, 0.12, -1.25, 0.9, 0.22, 0.3));
@@ -145,5 +129,5 @@ export function makeDeco(av) {
     const halo = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.035, 8, 64), basic(0xffb347)); halo.rotation.x = Math.PI / 2 - 0.42; halo.position.y = 0.35; g.add(halo);
     anim = (t, dt) => { disk.rotation.y -= dt * 1.8; halo.rotation.z += dt * 0.5; };
   }
-  return { g, anim };
+  return { g, anim, augen: blick };
 }

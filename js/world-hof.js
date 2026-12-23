@@ -4,7 +4,10 @@ import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, ad
   wheels, addBoss, tube, teich, extrudeXY, lathe, ringGeo, bogen, ruderboot, LR, lpick, chance, geparkt, strassenOrdnen, neig, kreis,
   gl, leucht, nass, zart, stripes, sway, spin, legs, nickZ, wedel, kuerbisRippe } from './kit.js';
 
-export const env = { sky: ['#5ec2ff', '#e6f7ff'], fog: 0xe6f7ff, hemi: [0xffffff, 0xc8dd9a, 1.6], sun: [0xfff1d6, 2.2], gravity: -30, dust: 0xd9c49a, grow: 1.2,
+export const env = { sky: ['#5ec2ff', '#e6f7ff'], fog: 0xe6f7ff, hemi: [0xffffff, 0xc8dd9a, 1.6], sun: [0xfff1d6, 2.2], gravity: -30, dust: 0xd9c49a,
+  // Stufen: wie viele XP jede Stufe braucht (eingemessen, siehe PLAN.md) und was ab Stufe 2, 3, 4 … neu hineinpasst
+  xp: [9, 17, 40, 55, 100, 150, 250, 500],
+  passt: ['Schafe', 'Kühe und Heuballen', 'Traktoren', 'Apfelbäume', 'Silos und Brunnen', 'Bauernhäuser', 'Scheunen'],
   erde: { rand: '#58b53a', schichten: ['#7a4a2a', '#98633a', '#80685a', '#565060'], stein: ['#c9b79c', '#a39a90', '#8b8894'], fund: 'gemuese' } };
 
 const HI = Math.PI / 2, WOOD = '#c98a52', DARK = '#8a5634', STROH = '#e8c35a';
@@ -249,7 +252,7 @@ function well(x, z) {   // Dorfbrunnen: Steinring, Wasser, Kurbel mit Seil und E
   const mauer = P(STEINE, ST[0], 0, 0.45, 0, 1.75, 0.9, 1.75), parts = [mauer, P(STEINE_IN, '#4d5566', 0, 0.7, 0), nass(P(GE.cylHi, '#2f86bd', 0, 0.62, 0, 1.4, 0.04, 1.4))], dach = '#c8553d';
   mauer.paint = (px, py, pz) => ST[(Math.floor((Math.atan2(pz, px) / 6.28319 + 1) * 22) * 7 + Math.floor(py / 0.3) * 5) % 4];
   for (const y of [0.3, 0.6]) parts.push(zart(P(BAND28, '#7d8699', 0, y, 0, 1.756, 0.035, 1.756)));
-  kreis(14, 1.62, (px, pz, f, i) => parts.push(P(GE.box, ST[i % 4], px, 0.96, pz, 0.7, 0.16, 0.44, 0, f, 0)));
+  kreis(14, 1.62, (px, pz, f, i) => parts.push(P(GE.box, ST[i % 4], px, 0.96 + (i % 2) * 0.012, pz, 0.7, 0.16, 0.44, 0, f, 0)));
   for (const s of [-1, 1]) { parts.push(P(GE.box, DARK, s * 1.6, 1.95, 0, 0.18, 2.3, 0.18), P(GE.box, DARK, s * 1.3, 2.85, 0, 0.75, 0.1, 0.1, 0, 0, -s * 0.75));
     const a = Math.atan2(1.2, 1.3), L = 2.0; for (let i = 0; i < 5; i++) { const m = (i + 0.5) * L / 5; parts.push(P(GE.box, i % 2 ? dach : shade(dach, 0.9), 0, 4.22 - m * Math.sin(a) + 0.02 * i, s * m * Math.cos(a), 3.9, 0.08, L / 5 + 0.09, s * (a - 0.07), 0, 0)); }
     parts.push(P(GE.prism, WOOD, s * 1.75, 3.05, 0, 2.35, 1.1, 0.08, 0, HI, 0)); }
@@ -284,7 +287,7 @@ function stall(x, z, ry = 0) {   // Marktstand: gestreifte Plane mit Volant, Tis
 }
 function barn(x, z) {   // rote Scheune: Bretterwände, Schiebetore mit Kreuz, Heuluke. Wände und Dach fallen getrennt
   const w = R(8.5, 9.5), d = R(11, 12.5), fh = 5.2, wall = pick(['#c8423a', '#b8392f', '#d24b3e']), fz = d / 2, W = '#ffffff', br = shade(wall, 0.84), dk = '#3a2a20';
-  const parts = [P(GE.box, wall, 0, fh / 2, 0, w, fh, d), P(GE.box, '#8a93a5', 0, 0.18, 0, w + 0.16, 0.36, d + 0.16), P(GE.box, W, 0, fh - 0.12, 0, w + 0.18, 0.24, d + 0.18)];
+  const parts = [P(GE.box, wall, 0, fh / 2, 0, w, fh, d), P(GE.box, '#8a93a5', 0, 0.18, 0, w + 0.16, 0.36, d + 0.16), P(GE.box, W, 0, fh - 0.11, 0, w + 0.18, 0.24, d + 0.18)];
   for (const s of [-1, 1]) { for (let i = 1; i < 13; i++) { const a = -w / 2 + i * w / 13; if (s < 0 || Math.abs(a) > 2.1) parts.push(zart(P(GE.box, br, a, 2.7, s * (fz + 0.005), 0.05, 4.7, 0.02))); } for (let i = 1; i < 17; i++) parts.push(zart(P(GE.box, br, s * (w / 2 + 0.005), 2.7, -d / 2 + i * d / 17, 0.02, 4.7, 0.05)));
     for (const e of [-1, 1]) parts.push(P(GE.box, W, s * w / 2, fh / 2, e * fz, 0.3, fh, 0.3));
     for (const q of [-0.3, 0, 0.3]) parts.push(P(GE.box, W, s * (w / 2 + 0.04), 2.7, q * d, 0.1, 1.5, 1.5), P(GE.box, '#5f8fb0', s * (w / 2 + 0.08), 2.7, q * d, 0.05, 1.2, 1.2), P(GE.box, W, s * (w / 2 + 0.11), 2.7, q * d, 0.03, 1.2, 0.09), P(GE.box, W, s * (w / 2 + 0.11), 2.7, q * d, 0.03, 0.09, 1.2));

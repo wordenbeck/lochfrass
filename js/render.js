@@ -31,7 +31,8 @@ void beweg(inout vec3 p, inout vec3 n, inout vec3 d) {
   if (am < 0.0) { p.y += sin(uT * 1.7 + ph) * am * 0.07; p.x += p.y * sin(uT * 1.2 + ph) * am * 0.05; }   // schwimmt auf dem Wasser
   if (k < 0.5) return;
   float e = floor(aId.y / 32.0), q = aPos.w / 1024.0, a = 0.0; vec3 o = vec3(0.0); int ax = 1;             // Winkel, Drehpunkt, Achse
-  if (k < 4.5) { ax = 0; o.y = q; a = cos(ph) * max(am, 0.0) * (k < 1.5 || (k > 2.5 && k < 3.5) ? 1.0 : -1.0) * (k < 2.5 ? 1.0 : 0.85); }   // Beine, Arme
+  if (k < 4.5) { ax = 0; o.y = q; a = cos(ph) * clamp(am, 0.0, 1.0) * (k < 1.5 || (k > 2.5 && k < 3.5) ? 1.0 : -1.0) * (k < 2.5 ? 1.0 : 0.85);   // Beine, Arme
+    if (k > 2.5) a = mix(a, 2.8 + 0.32 * sin(ph * 1.7 + k * 2.0), smoothstep(0.95, 1.2, am)); }                              // Ausschlag über 1: Arme hoch vor Schreck
   else if (k < 5.5) { float h = max(p.y - 0.4, 0.0) * aPos.w * 0.0001;                                      // Laub im Wind
     p.x += sin(uT * 1.4 + dingM[3].x * 0.31 + p.y * 0.5) * h; p.z += cos(uT * 1.1 + dingM[3].z * 0.27 + p.x * 0.6) * h * 0.7; return; }
   else if (k < 6.5) { a = ph; if (aPos.w > 0.5) hell = mod(floor(uT * 2.4) + aPos.w, 3.0) < 0.5 ? 1.25 : 0.62; }   // Karussell, auf Wunsch mit blinkenden Lämpchen
@@ -195,10 +196,11 @@ export function buildWorld(objects) {
     const idx = new Uint32Array(ni[0] + ni[1] + ni[2] + ni[3]), at = [0, ni[0], ni[0] + ni[1], ni[0] + ni[1] + ni[2]];
     let v = 0;
     for (const o of list) {
-      const st = at.slice(); let lo = 1e9, hi = -1e9, r2 = 0, dreht = false; const v0 = v;
+      const st = at.slice(); let lo = 1e9, hi = -1e9, r2 = 0, dreht = false, stoff = 0; const v0 = v;
       for (const t of o.parts) {
         const { p, n, d } = loadPart(t), b = t.b, T = Math.min(127, Math.round(lineOf(t) / 0.16 * 127)), G = Math.round(clamp(t.gl, -1, 1) * 127), k = t.cls & 31;
         if ((k >= 6 && k <= 10) || k === 21) dreht = true;
+        const w = k >= 1 && k <= 4 ? 4 : k === 11 || k === 12 ? 3 : k === 16 ? 2 : k === 5 ? 1 : 0; if (w > stoff) stoff = w;   // Beine, Pfoten, Räder, Blätter: daran erkennt der Ton, was es ist
         const put = (i, c) => {
           const s = i * 3, q = v * 4;
           for (let m = 0; m < 3; m++) { aPos[q + m] = clamp(Math.round(p[s + m] * 1024), -32767, 32767); aNor[q + m] = Math.round(n[s + m] * 127);
@@ -217,7 +219,7 @@ export function buildWorld(objects) {
       for (let i = v0; i < v; i++) { const x = aPos[i * 4] / 1024, y = aPos[i * 4 + 1] / 1024 - cy, z = aPos[i * 4 + 2] / 1024, r = x * x + y * y + z * z; if (r > r2) r2 = r; }
       o.cy = cy; o.cr = Math.sqrt(r2) + (dreht ? 1.5 : 0.25);                              // Hüllkugel: Was nicht im Bild ist, wird nicht gezeichnet
       o.st = Int32Array.of(st[0], at[0] - st[0], st[1], at[1] - st[1], st[2], at[2] - st[2], st[3], at[3] - st[3]);
-      o.parts = null;
+      o.klang = ['', 'laub', 'blech', 'tier', 'mensch'][stoff]; o.parts = null;
     }
     const g = new THREE.BufferGeometry(), A = (name, arr, n, norm) => g.setAttribute(name, new THREE.BufferAttribute(arr, n, norm));
     A('aPos', aPos, 4); A('aNor', aNor, 4, true); A('aDir', aDir, 4, true); A('aCol', aCol, 4, true); A('aUv', aUv, 2); A('aId', aId, 2);

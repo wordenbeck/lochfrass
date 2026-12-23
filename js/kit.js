@@ -507,6 +507,14 @@ export function isFree(x, z, r) {
 export const inBlocked = (x, z) => blocked.some(([a, b, c, d]) => x > a && x < b && z > c && z < d);
 export const onRoad = (x, z, pad = 5.2) => ROADS.some(r => Math.abs(x - r) < pad || Math.abs(z - r) < pad);
 
+// Kippt ein Haus ins Loch, sieht man es kurz von unten. Dort klebt Erde in der Farbe der Welt, mit ein paar Brocken. Solange es steht, liegt das im Boden
+export const ERDFARBE = ['#8d5a33', '#a96c3c'];   // stellt main.js je Welt ein
+function unterseite(parts, cols) {
+  const [e1, e2] = ERDFARBE;
+  for (const c of cols) { const box = c.t === 'box', [a, b, d] = c.a, hoch = box ? b : a; if (c.r || !(box || c.t === 'cyl') || c.p[1] - hoch > 0.05) continue;
+    const x = box ? a : b, z = box ? d : b; parts.push(zart(P(box ? GE.box : GE.cyl, e1, c.p[0], 0.02, c.p[2], box ? 2 * x + 0.12 : x + 0.05, 0.08, box ? 2 * z + 0.12 : z + 0.05)));
+    for (let i = 0; i < 5; i++) { const g = LR(0.12, 0.26) * Math.min(x, z); parts.push(zart(P(GE.blob, i % 2 ? shade(e1, 0.82) : e2, c.p[0] + LR(-0.62, 0.62) * x, -0.02, c.p[2] + LR(-0.62, 0.62) * z, g, g * 0.45, g))); } }
+}
 // Objekt anmelden. o: v (Punkte/XP), y, ry (Drehung), cols (Physik-Formen, Pflicht), walk/drive (bewegt sich), fade (darf durchsichtig werden),
 // turn (Drehtempo für Fahrgeschäfte, siehe spin/spinZ/gondel/hopp)
 export function add(mesh, x, z, o = {}) {
@@ -516,13 +524,14 @@ export function add(mesh, x, z, o = {}) {
   _b.makeEmpty(); for (const c of cols) _b.union(colBox(c, _b2));
   const ex = _b.max.x - _b.min.x, ey = _b.max.y - _b.min.y, ez = _b.max.z - _b.min.z, dims = [ex, ey, ez].sort((a, b) => a - b);
   const ob = { v: 1, ...o, g: mesh, cols, ph: 0, body: null, gone: false, ang: o.ang || 0, amp: o.amp || 0,
-    hl: ex / 2, hw: ez / 2,                                                         // halbe Länge und Breite (Fahrzeuge schauen nach +x)
+    hl: ex / 2, hw: ez / 2, hh: ey / 2,                                             // halbe Länge, Breite und Höhe (Fahrzeuge schauen nach +x)
+    sohle: _b.min.y,                                                                // so hoch liegt die Unterkante der Physik-Körper über dem Fußpunkt
     rad: Math.hypot(Math.max(-_b.min.x, _b.max.x), Math.max(-_b.min.z, _b.max.z)),   // Radius der Grundfläche
     h: (o.y || 0) + _b.max.y,                                                       // Oberkante
     size: dims[2],
     s: o.s ?? 0.5 * Math.hypot(dims[0], dims[1]) * 1.05 };                           // „Schluckgröße“ für die KI
   ob.fk = 1;   // Deckkraft beim Durchsichtig-Werden
-  if (mesh.parts) { ob.parts = mesh.parts; ob.mat = mesh.material; mesh.parts = null; }
+  if (mesh.parts) { if (o.fade && !o.y) unterseite(mesh.parts, cols); ob.parts = mesh.parts; ob.mat = mesh.material; mesh.parts = null; }
   objects.push(ob); gridAdd(ob); return ob;
 }
 // n Dinge zufällig verteilen (nicht auf Straßen, nicht in Häusern, nicht aufeinander)
@@ -938,7 +947,7 @@ export function building(x, z, w, d, floors, st = {}) {
   for (let k = 0; k < floors; k++) {
     const shop = k === 0 && st.shops, mat = shop ? MAT_SHOP : win === 'flat' ? MAT_FLAT : win === 'mond' ? MAT_MOND : MAT;
     const parts = [PWall(w, fh, d, 0, fh / 2, 0, wall, tile, fh, k === 0 ? gap : 0)];
-    parts.push(P(GE.box, st.band || '#ece6da', 0, fh - 0.1, 0, w + 0.25, 0.2, d + 0.25));
+    parts.push(P(GE.box, st.band || '#ece6da', 0, fh - 0.09, 0, w + 0.25, 0.2, d + 0.25));   // 1 cm höher als die Wand: Lägen beide gleich hoch, flimmerte die Decke, sobald das Dach weg ist
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(P(GE.box, trim, sx * w / 2, fh / 2 - 0.05, sz * d / 2, 0.26, fh - 0.1, 0.26));   // Eckkanten
     if (k === 0) {
       if (st.base !== false) parts.push(P(GE.box, st.sockel || '#a39a8c', 0, 0.18, 0, w + 0.2, 0.36, d + 0.2));

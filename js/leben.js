@@ -1,5 +1,5 @@
 // Lochfrass! – Leben: Leute und Tiere laufen herum, Fahrzeuge fahren, halten Abstand und warten an der roten Ampel
-import { MAP, ROADS, HALT, laneOf, rand, clamp, U } from './kit.js';
+import { THREE, MAP, ROADS, HALT, laneOf, rand, clamp, U } from './kit.js';
 
 // ================= Raster: Wo steht etwas Festes? =================
 // Die Karte ist in Felder von 1 × 1 Meter geteilt. Jedes Feld zählt, wie viele feste Dinge darauf stehen. Leute laufen nur auf freie Felder.
@@ -18,14 +18,34 @@ export function feldAn(o) {   // Standfläche eines Dings eintragen (nur was unt
   }
 }
 export function feldAus(o) { if (o.zellen) for (const k of o.zellen) feld[k]--; o.zellen = null; }
-export function feldNeu(objects) { KREUZ.clear(); feld.fill(0); for (const o of objects) feldAn(o); }
+export function feldNeu(objects) { KREUZ.clear(); VERKEHR.t = 0; feld.fill(0); for (const o of objects) feldAn(o); }
 
 // ================= Leute und Tiere =================
 const dreh = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));   // kürzester Weg von Winkel a nach b
 // Blickrichtung eines Dings. Kommt die Drehung aus der Physik, steckt eine halbe Drehung manchmal in x und z statt in y.
 const gier = o => { const r = o.g.rotation; return Math.abs(r.x) > 1.57 ? Math.PI - r.y : r.y; };
-export function walkStep(o, dt) {
+// Wer ein Loch kommen sieht, in das er hineinpasst, hüpft vor Schreck und rennt mit erhobenen Armen ein Stück weg. Manche schauen gerade aufs Handy und merken nichts.
+export const MELDEN = { schreck: null, hupe: null };   // main.js hängt hier die Töne ein
+function flucht(o, w, p, holes, dt) {
+  if (w.renn > 0) w.renn -= dt;
+  if ((w.guck = (w.guck || 0) - dt) > 0) return; w.guck = 0.14 + Math.random() * 0.12;
+  if (w.ahnungslos ??= Math.random() < 0.18) return;
+  for (const h of holes) {
+    if (!h.alive || o.s > h.rShow * 1.06) continue;
+    const dx = p.x - h.x, dz = p.z - h.z; if (Math.hypot(dx, dz) - h.rShow > 2 + Math.min(2.5, h.rShow * 0.5)) continue;
+    if (!(w.renn > 0)) { w.huepf = 0.26; MELDEN.schreck?.(p, h); }
+    const a = Math.atan2(dz, dx) + (Math.random() - 0.5) * 1.1; w.dx = Math.cos(a); w.dz = Math.sin(a); w.renn = 0.8 + Math.random() * 0.8; w.t = Math.max(w.t, w.renn + 0.3); w.halt = 0; return;
+  }
+}
+const _q = new THREE.Quaternion(), OBEN = new THREE.Vector3(0, 1, 0);
+export function walkStep(o, dt, holes) {
   const w = o.walk, p = o.g.position; w.t -= dt;
+  if (w.auf) {   // liegt noch vom Umfallen: kurz liegen bleiben, dann aufrappeln
+    const a = w.auf, k = clamp(((a.t += dt) - 0.5) / 0.45, 0, 1), e = k * k * (3 - 2 * k); w.ry ??= 0;
+    o.g.quaternion.copy(a.q).slerp(_q.setFromAxisAngle(OBEN, w.ry), e); p.y = a.y * (1 - e) + Math.sin(k * Math.PI) * 0.12; o.amp *= 1 - Math.min(1, dt * 6);
+    if (k >= 1) { w.auf = null; p.y = 0; } return;
+  }
+  flucht(o, w, p, holes, dt); const rennt = w.renn > 0;
   if (w.t < 0) {   // neue Richtung, manchmal kurz stehen bleiben
     const a = rand(0, 6.28); w.dx = Math.cos(a); w.dz = Math.sin(a); w.t = rand(1.5, 5); w.halt = Math.random() < 0.16 ? rand(0.8, 2.2) : 0;
   }
@@ -40,12 +60,12 @@ export function walkStep(o, dt) {
         if (!belegt(p.x + x * 0.9, p.z + z * 0.9)) { w.dx = x; w.dz = z; ok = true; break; } }
       if (!ok) geht = 0; w.t = Math.max(w.t, 0.8);
     }
-    const l = Math.hypot(w.dx, w.dz) || 1, v = geht * w.sp * dt / l; p.x += w.dx * v; p.z += w.dz * v;
+    const l = Math.hypot(w.dx, w.dz) || 1, v = geht * (rennt ? w.sp * 1.5 + 0.9 : w.sp) * dt / l; p.x += w.dx * v; p.z += w.dz * v;
   }
-  const soll = Math.min(0.85, 0.34 + 0.2 * w.sp) * geht;
-  o.amp += (soll - o.amp) * Math.min(1, dt * 8); w.ph += dt * (w.hop || 10) * (geht || (o.amp > 0.05 ? 0.4 : 0)); o.ang = w.ph % 6.28319;
-  p.y = Math.abs(Math.sin(w.ph)) * w.bob * Math.min(1, o.amp * 2);
-  const ziel = Math.atan2(w.dx, w.dz) + (w.side ? Math.PI / 2 : 0); w.ry = w.ry === undefined ? ziel : w.ry + dreh(w.ry, ziel) * Math.min(1, dt * 9);
+  const soll = rennt ? 1.3 : Math.min(0.85, 0.34 + 0.2 * w.sp) * geht;   // über 1: Arme hoch (render.js)
+  o.amp += (soll - o.amp) * Math.min(1, dt * 8); w.ph += dt * (w.hop || 10) * (rennt ? 1.8 : geht || (o.amp > 0.05 ? 0.4 : 0)); o.ang = w.ph % 6.28319;
+  p.y = Math.abs(Math.sin(w.ph)) * w.bob * Math.min(1, o.amp * 2); if (w.huepf > 0) { w.huepf -= dt; p.y += Math.sin(Math.max(0, w.huepf) / 0.26 * Math.PI) * 0.34; }
+  const ziel = Math.atan2(w.dx, w.dz) + (w.side ? Math.PI / 2 : 0); w.ry = w.ry === undefined ? ziel : w.ry + dreh(w.ry, ziel) * Math.min(1, dt * (rennt ? 16 : 9));
   o.g.rotation.set(0, w.ry, 0);
 }
 
@@ -72,8 +92,9 @@ export function verkehrsZeit(dt) { VERKEHR.t += dt; U.uAmpel.value = VERKEHR.t; 
 
 // Vorfahrt: Wer zuerst an der Kreuzung ist, fährt zuerst. Geradeaus auf derselben Straße geht gemeinsam, beim Abbiegen fährt man allein.
 const KREUZ = new Map();   // Kreuzung → Fahrzeuge, die gerade darüber dürfen
-function anmelden(o, r, movers, zwang) {
+function anmelden(o, r, movers, zwang) {   // zwang 1: steht schon mitten drauf · 2: hat lange gewartet und die Kreuzung ist frei, alle anderen müssen sich neu anstellen
   const c = o.drive, X = c.ax === 'x', x = X ? r : c.rc, z = X ? c.rc : r, k = x * 1000 + z; let m = KREUZ.get(k); if (!m) KREUZ.set(k, m = new Set());
+  if (zwang === 2) { for (const q of m) q.drive.kr = null; m.clear(); }
   if (!zwang) {
     for (const q of m) { if (q.gone || q.ph !== 0) { m.delete(q); q.drive.kr = null; } else if (q.drive.ax !== c.ax || c.pending || q.drive.pending || q.drive.curve) return false; }
     if (c.pending) { const e = c.pending.cv, n = c.pending.cv.end;   // Abbiegen: in der neuen Spur muss Platz sein
@@ -82,10 +103,15 @@ function anmelden(o, r, movers, zwang) {
   m.add(o); c.kr = { x, z, m }; return true;
 }
 
+// Steht oder fährt im Umkreis r um (x | z) gerade ein anderes Fahrzeug?
+const besetzt = (o, movers, x, z, r) => movers.some(q => q.drive && q !== o && !q.gone && q.ph === 0 && Math.hypot(q.g.position.x - x, q.g.position.z - z) < r + q.hl * 0.6);
+
 // Freier Weg voraus in Metern: Fahrzeuge und Leute vor der Stoßstange. Entgegenkommende auf der anderen Spur stören nicht.
-// art: 0 Hindernis, 1 Mensch oder Tier, 2 Fahrzeug vor mir in derselben Spur. nurSpur: nur auf diese achten
-function platz(o, fx, fz, movers, nurSpur) {
+// art: 0 Hindernis, 1 Mensch oder Tier, 2 Fahrzeug vor mir in derselben Spur, 3 ein Loch, das gefährlich groß ist. nurSpur: nur auf Fahrzeuge vor mir achten
+function platz(o, fx, fz, movers, nurSpur, holes) {
   const p = o.g.position, hl = o.hl, hw = o.hw; let gap = 99, art = 0;
+  if (!nurSpur) for (const h of holes) { if (!h.alive || h.rShow < o.s * 0.6) continue;
+    const rx = h.x - p.x, rz = h.z - p.z, f = rx * fx + rz * fz, g = f - hl - h.rShow; if (f > 0 && g < 9 && g < gap && Math.abs(rx * fz - rz * fx) < hw + h.rShow * 0.8) { gap = Math.max(0, g); art = 3; } }
   for (const q of movers) {
     if (q === o || q.gone || (nurSpur && (!q.drive || q.ph !== 0))) continue;
     const t = q.g.position, rx = t.x - p.x, rz = t.z - p.z, f = rx * fx + rz * fz; if (f <= 0 || f > 14 || t.y < -0.5) continue;
@@ -107,18 +133,19 @@ function curve(sx, sz, dx, dz, ex, ez, nx, nz, k, end) {   // Kurve von S (Fahrt
     + Math.hypot(c.x[3] - c.x[2], c.z[3] - c.z[2]) + Math.hypot(ex - sx, ez - sz)) / 2;
   return c;
 }
-export function driveCar(o, movers, dt) {
+export function driveCar(o, movers, dt, holes) {
   const c = o.drive, p = o.g.position, ry = gier(o), X = c.ax === 'x';
   // Wunschtempo: frei fahren, vor Hindernissen und roter Ampel abbremsen
   let v = c.sp; if (c.v === undefined) c.v = c.sp;
   const frech = c.egal > 0; if (frech) c.egal -= dt;
-  const [gap, art] = platz(o, Math.cos(ry), -Math.sin(ry), movers, frech); v = Math.min(v, Math.max(0, (gap - 0.5) * 1.8));
-  if (v < 0.25 && gap < 90 && art !== 2) { if ((c.wart = (c.wart || 0) + dt) > (art ? 1.6 : 2.6)) { c.egal = 1.3; c.wart = 0; } } else c.wart = 0;   // nicht ewig warten: Stau löst sich auf
+  const [gap, art] = platz(o, Math.cos(ry), -Math.sin(ry), movers, frech, holes); v = Math.min(v, Math.max(0, (gap - 0.5) * 1.8));
+  if (c.hup > 0) c.hup -= dt; else if (art === 3 && gap < 5 && c.v > 1) { c.hup = 4; MELDEN.hupe?.(p); }   // Vollbremsung und hupen
+  if (v < 0.25 && gap < 90 && art !== 2) { if ((c.wart = (c.wart || 0) + dt) > (art === 1 ? 1.6 : 2.6)) { c.egal = 1.3; c.wart = 0; } } else c.wart = 0;   // nicht ewig warten: Stau löst sich auf
   const s = X ? p.x : p.z;
   if (c.kr && !c.curve && ((X ? c.kr.x : c.kr.z) - s) * c.dir < -3.6 - o.hl * 0.7) { c.kr.m.delete(o); c.kr = null; }   // Kreuzung wieder frei
   if (!c.kr && !c.curve) for (const r of ROADS) { const m = (r - s) * c.dir, d = m - HALT - o.hl; if (m < -3.6 - o.hl * 0.7 || d > 5) continue;
-    if (d < -1.2) anmelden(o, r, movers, true);   // schon mittendrin
-    else if ((VERKEHR.ampeln && rot(c.ax)) || (d < 2.5 && !anmelden(o, r, movers, c.halt > 7))) { v = Math.min(v, Math.max(0, d * 1.6)); c.halt = VERKEHR.ampeln && rot(c.ax) ? 0 : (c.halt || 0) + dt; }
+    if (d < -1.2) anmelden(o, r, movers, 1);   // schon mittendrin
+    else if ((VERKEHR.ampeln && rot(c.ax)) || (d < 2.5 && !anmelden(o, r, movers, c.halt > 7 && (c.halt > 16 || !besetzt(o, movers, X ? r : c.rc, X ? c.rc : r, 3)) ? 2 : 0))) { v = Math.min(v, Math.max(0, d * 1.6)); c.halt = VERKEHR.ampeln && rot(c.ax) ? 0 : (c.halt || 0) + dt; }
     if (c.kr) c.halt = 0; break; }
   c.v += (v - c.v) * Math.min(1, dt * (v < c.v ? 7 : 1.8)); if (c.v < 0.02) c.v = 0;
   o.ang = (o.ang + c.v * dt / 0.4) % 6.28319;
@@ -130,12 +157,12 @@ export function driveCar(o, movers, dt) {
     return;
   }
   const dx = X ? c.dir : 0, dz = X ? 0 : c.dir;
-  const along = (X ? p.x : p.z) + c.dir * c.v * dt, lane = laneOf(c.ax, c.rc, c.dir), kk = Math.min(1, dt * c.v * 0.7);
+  const along = (X ? p.x : p.z) + c.dir * c.v * dt, lane = laneOf(c.ax, c.rc, c.dir), kk = Math.min(1, dt * c.v * 0.7), ende = along * c.dir > MAP - 6, ol = laneOf(c.ax, c.rc, -c.dir);
+  if (ende && (c.dreh = (c.dreh || 0) + dt) < 5 && besetzt(o, movers, X ? along : ol, X ? ol : along, o.hl + 0.4)) { c.v = 0; return; }   // Straßenende: erst wenden, wenn die Gegenspur frei ist
   if (X) { p.x = along; p.z += (lane - p.z) * kk; } else { p.z = along; p.x += (lane - p.x) * kk; }   // sanft zurück in die Spur
   const soll = Math.atan2(-dz, dx); o.g.rotation.set(0, ry + dreh(ry, soll) * Math.min(1, dt * 8), 0);
-  if (along * c.dir > MAP - 6) {   // Straße endet: wenden
-    const ol = laneOf(c.ax, c.rc, -c.dir);
-    c.curve = curve(p.x, p.z, dx, dz, X ? along : ol, X ? ol : along, -dx, -dz, 2.2, { dir: -c.dir }); c.pending = null; return;
+  if (ende) {   // Straße endet: wenden
+    c.dreh = 0; c.curve = curve(p.x, p.z, dx, dz, X ? along : ol, X ? ol : along, -dx, -dz, 2.2, { dir: -c.dir }); c.pending = null; return;
   }
   if (c.pending) { if ((along - c.pending.at) * c.dir >= 0) { c.curve = c.pending.cv; c.pending = null; } return; }
   for (const r of ROADS) {   // Kreuzung voraus: geradeaus oder abbiegen?

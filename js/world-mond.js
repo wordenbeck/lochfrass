@@ -15,7 +15,10 @@ export const env = {
     for (const [c, L] of [['#4fb257', [[-44, -34, 24], [-28, -14, 17], [-56, -10, 15], [-22, 26, 18], [-14, 50, 13], [-26, 8, 10], [36, -44, 22], [58, -26, 18], [40, 4, 21], [52, 28, 14], [22, -62, 13]]], ['#d9c07a', [[-46, -26, 10], [40, -4, 12], [54, -34, 8], [-20, 32, 7]]], ['#ffffff', [[0, -92, 24], [-22, -88, 17], [22, -90, 15], [0, 94, 20]]]]) { x.fillStyle = c; for (const [a, b, r] of L) { x.beginPath(); x.ellipse(a, b, r, r * 0.8, a, 0, 7); x.fill(); } }
     x.strokeStyle = 'rgba(255,255,255,.78)'; x.lineCap = 'round'; for (const [a, b, l, d] of [[-70, -52, 60, 7], [-30, -40, 50, 5], [10, -20, 66, 8], [-66, 14, 54, 6], [-10, 6, 40, 5], [14, 48, 56, 8], [-52, 62, 48, 6]]) { x.lineWidth = d; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + l / 2, b - 13, a + l, b + 5); x.stroke(); }
     const n = x.createRadialGradient(-46, -40, 60, -20, -16, 126); n.addColorStop(0, 'rgba(4,8,30,0)'); n.addColorStop(1, 'rgba(4,8,30,.82)'); x.fillStyle = n; x.fillRect(-100, -100, 200, 200); x.restore(); }),
-  fog: 0x1d2246, hemi: [0xdfe6ff, 0x4a4560, 1.5], sun: [0xffffff, 2.5], gravity: -12, dust: 0xc9c9d6, grow: 1.25, wolken: 0,
+  fog: 0x1d2246, hemi: [0xdfe6ff, 0x4a4560, 1.5], sun: [0xffffff, 2.5], gravity: -12, dust: 0xc9c9d6, wolken: 0,
+  // Stufen: wie viele XP jede Stufe braucht (eingemessen, siehe PLAN.md) und was ab Stufe 2, 3, 4 … neu hineinpasst
+  xp: [7, 15, 24, 60, 120, 160, 280, 600],
+  passt: ['Kisten und Felsen', 'Kristalle und Tanks', 'Rover und Solaranlagen', 'Statuen und Funkmasten', 'Gewächshäuser und Landefähren', 'Kuppeln', 'Wohnmodule'],
   erde: { rand: '#c3c7da', schichten: ['#9296ab', '#7c8098', '#666a84', '#4b4d69'], stein: ['#c9cddd', '#a7abc0', '#8a8ea6'], fund: 'kristall' },
 };
 

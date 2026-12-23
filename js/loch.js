@@ -1,6 +1,7 @@
-// Lochfrass! – So sieht ein Loch aus: Schacht mit Erdschichten, bunter Rand, Leuchten, Avatar
-import { THREE, scene, canvasTex, INK } from './kit.js';
+// Lochfrass! – So sieht ein Loch aus und so lebt es: Schacht mit Erdschichten, Lippe aus Gummi, Leuchten, Gesicht
+import { THREE, scene, canvasTex, INK, clamp } from './kit.js';
 import { makeDeco } from './avatars.js';
+import { augenBauen, augenLeben } from './gesicht.js';
 
 export const TIEF = 2.3;   // so viele Loch-Radien tief kann man hineinschauen, darunter ist es schwarz
 
@@ -61,23 +62,73 @@ const FUND = {
 };
 function knochen(x, px, py, a) { x.save(); x.translate(px, py); x.rotate(a); for (const [c, w] of [[INK, 5], ['#fff6e2', 0]]) { x.fillStyle = c; x.fillRect(-30 - w, -7 - w, 60 + 2 * w, 14 + 2 * w); for (const [i, j] of [[-32, -8], [-32, 8], [32, -8], [32, 8]]) { x.beginPath(); x.arc(i, j, 10 + w, 0, 6.3); x.fill(); } } x.restore(); }
 
+// ================= Form: ein elastischer Ring =================
+// Der Rand ist wie ein Gummiring. Er atmet, streckt sich beim Fahren, reckt sich nach Futter und schwabbelt nach jedem Bissen.
+// Beschrieben wird er durch Wellen: 0 = größer und kleiner, 1 = verschoben, 2 = oval, 3 bis 5 = immer feinere Zacken. Jede Welle ist eine gedämpfte Feder.
+// Die Physik rechnet immer mit dem runden Loch, gewackelt wird nur im Bild.
+const TEMPO = [13, 12, 11, 15, 19, 23], ZAEH = [0.3, 0.5, 0.24, 0.2, 0.18, 0.18], BEULE = [0.18, 0.27, 0.23, 0.17, 0.1, 0.05];
+const FORM = `uniform vec2 uM[6];
+  float form(vec2 p) { vec2 n = p / max(length(p), 1e-4), c = n; float f = 1.0 + uM[0].x;
+    for (int k = 1; k < 6; k++) { f += uM[k].x * c.x + uM[k].y * c.y; c = vec2(c.x * n.x - c.y * n.y, c.x * n.y + c.y * n.x); }
+    return f; }`;
+const neueForm = () => ({ a: new Float32Array(12), v: new Float32Array(12), z: new Float32Array(12) });
+function beule(z, x, y, s) {   // Ausbuchtung in Richtung (x, y), s = Höhe an der Spitze
+  let cx = 1, cy = 0; for (let k = 0; k < 6; k++) { z[2 * k] += BEULE[k] * s * cx; z[2 * k + 1] += BEULE[k] * s * cy; const t = cx * x - cy * y; cy = cx * y + cy * x; cx = t; }
+}
+// Kleine Löcher sieht man nur wenige Millimeter groß: Sie bewegen sich deutlicher, große wuchtiger und langsamer
+const staerke = h => 1 + 1.3 / (1 + h.rShow);
+function formen(h, dt, t) {
+  const F = h.form, { a, v, z } = F, S = staerke(h), lahm = Math.pow(Math.max(0.6, h.rShow), -0.3) * 0.95, fx = h.fx, fz = h.fz, c2 = fx * fx - fz * fz, s2 = 2 * fx * fz, fa = h.fahrt;
+  const matt = h.schlapp > 0, muede = matt ? 3.4 : h.ruheT > 2 ? 1.7 : 1; z.fill(0);   // matt: Nach einer Jagd ohne Beute schnauft es
+  z[0] = 0.014 * S * muede * Math.sin(t * (matt ? 9 : 2.3) + h.idx); z[4] = 0.012 * S * Math.cos(t * 0.9 + h.idx); z[5] = 0.012 * S * Math.sin(t * 1.1); z[6] = 0.009 * S * Math.cos(t * 1.3); z[7] = 0.009 * S * Math.sin(t * 1.6 + h.idx);   // atmen
+  z[4] += 0.05 * S * fa * c2; z[5] += 0.05 * S * fa * s2; z[6] -= 0.02 * S * fa * (fx * c2 - fz * s2); z[7] -= 0.02 * S * fa * (fz * c2 + fx * s2);   // beim Fahren länglich, hinten spitzer
+  if (h.blick) { const b = h.blick, dx = b.x - h.x, dz = b.z - h.z, l = Math.hypot(dx, dz) || 1;
+    if (b.art === 'futter' && h.mundT <= 0) beule(z, dx / l, dz / l, 0.13 * S * clamp(1 - (l - h.rShow) / (h.rShow * 0.8 + 0.9), 0, 1));   // reckt sich nach dem nächsten Bissen
+    else if (b.art === 'gier') beule(z, dx / l, dz / l, 0.09 * S);
+    else if (b.art === 'angst') { z[0] -= 0.05; beule(z, -dx / l, -dz / l, 0.06 * S); v[8] += (Math.random() - 0.5) * 60 * dt; v[9] += (Math.random() - 0.5) * 60 * dt; } }   // duckt sich weg und zittert
+  const n = Math.max(1, Math.ceil(dt / 0.017)), d = dt / n;
+  for (let q = 0; q < n; q++) for (let i = 0; i < 12; i++) { const w = TEMPO[i >> 1] * lahm; v[i] += ((z[i] - a[i]) * w * w - 2 * ZAEH[i >> 1] * w * v[i]) * d; a[i] += v[i] * d; }
+  let sum = 0; for (let i = 0; i < 12; i++) sum += Math.abs(a[i]); const k = sum > 0.42 ? 0.42 / sum : 1; for (let i = 0; i < 6; i++) h.uM.value[i].set(a[2 * i] * k, a[2 * i + 1] * k);
+}
+// So weit steht der Rand in Richtung (x, z) gerade außen
+function randBei(h, x, z) { let cx = x, cy = z, f = 1 + h.uM.value[0].x; for (let k = 1; k < 6; k++) { const m = h.uM.value[k]; f += m.x * cx + m.y * cy; const t = cx * x - cy * z; cy = cx * z + cy * x; cx = t; } return f; }
+// Etwas rutscht hinein: Der Rand gibt an der Stelle nach, im Schacht läuft der Bissen als Beule nach unten. q = Größe im Vergleich zum Loch (0 bis 1)
+export function lochBeisst(h, x, z, q) {
+  const l = Math.hypot(x, z) || 1, S = staerke(h); beule(h.form.v, x / l, z / l, (0.6 + 2.6 * q) * S); h.form.v[0] += 0.5 * q * S;
+  if (q > h.schluckS * 0.5 || h.schluckT > 0.7) { h.schluckT = 0; h.schluckS = 0.1 + 0.32 * q; } if (q > 0.3) h.mundT = 0.12 + 0.16 * q;
+}
+// Verschluckt: Der Mund zieht sich zusammen und federt nach
+export function lochSchluckt(h, q) { h.form.v[0] -= (0.7 + 2.4 * q) * staerke(h) * 0.8; if (q > 0.75) h.froh = Math.max(h.froh, 0.55); }
+// Neue Stufe: Es ploppt auf und schwabbelt rundherum
+export function lochWaechst(h) { const v = h.form.v, S = staerke(h); v[0] += 2.6 * S; for (let i = 4; i < 12; i++) v[i] += (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.8) * S; h.froh = 1.2; }
+
 // ================= Bauteile eines Lochs =================
-const maskMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1,
-  stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-const circleGeo = new THREE.CircleGeometry(1, 72);
-const wellGeo = new THREE.CylinderGeometry(1, 1, 30, 72, 1, true).translate(0, -15, 0);
+const circleGeo = new THREE.CircleGeometry(1, 96), wellGeo = new THREE.CylinderGeometry(1, 1, 1, 96, 18, true).translate(0, -0.5, 0);
 const blackMat = new THREE.MeshBasicMaterial({ color: 0x05060c, fog: false });
 const RING = new THREE.RingGeometry(0.985, 1.16, 120, 9), GLOW = new THREE.RingGeometry(1.15, 1.55, 96, 1);
 let erde = null;
+const maskProg = { vertexShader: FORM + 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy * form(vec2(position.x, -position.y)), position.z, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }' };
 const wellProg = {
-  vertexShader: 'varying vec3 vP; varying vec2 vU; void main() { vP = position; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  // t = Tiefe in Loch-Radien. Die Form vom Rand verläuft sich nach unten, der Bissen (uBiss: Tiefe, Stärke) wandert als Beule hinab, darüber schnürt sich der Schacht zusammen
+  vertexShader: FORM + `uniform float uR; uniform vec2 uBiss; varying vec3 vP; varying vec2 vU;
+    void main() { float t = -position.y * ${(TIEF * 1.03).toFixed(3)}, a = t - uBiss.x, f = mix(1.0, form(position.xz), exp(-t * 1.1));
+      f *= 1.0 + uBiss.y * (exp(-a * a * 9.0) - 0.75 * exp(-(a + 0.62) * (a + 0.62) * 9.0) * smoothstep(0.0, 0.25, t));
+      vP = vec3(position.x, t, position.z); vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x * f, -t * uR, position.z * f, 1.0); }`,
   // Die Sonne scheint schräg hinein: Sie trifft die gegenüberliegende Wand, der Lochrand wirft einen runden Schatten
-  fragmentShader: `uniform sampler2D uErde; uniform float uR; varying vec3 vP; varying vec2 vU;
+  fragmentShader: `uniform sampler2D uErde; uniform vec2 uBiss; varying vec3 vP; varying vec2 vU;
     void main() {
-      float t = -vP.y / uR, sonne = dot(normalize(vP.xz), vec2(-0.814, -0.581));
+      float t = vP.y, sonne = dot(normalize(vP.xz), vec2(-0.814, -0.581)), a = t - uBiss.x;
       vec3 c = texture2D(uErde, vec2(vU.x * 3.0, 1.0 - min(t / ${TIEF.toFixed(2)}, 0.995))).rgb;
-      c *= mix(0.42, 1.02, smoothstep(-0.05, 0.05, sonne * 1.55 - t)) * mix(0.62, 1.0, smoothstep(0.0, 0.14, t));
+      c *= mix(0.42, 1.02, smoothstep(-0.05, 0.05, sonne * 1.55 - t)) * mix(0.62, 1.0, smoothstep(0.0, 0.14, t)) * (1.0 + uBiss.y * 1.6 * exp(-a * a * 9.0));
       gl_FragColor = vec4(c * pow(clamp(1.0 - t / ${TIEF.toFixed(2)}, 0.0, 1.0), 1.3), 1.0);
+      #include <colorspace_fragment>
+    }` };
+// Lippe (uHoch > 0: rundlich gewölbt) und Leuchten. uDreh: Drehung bunter Ränder, damit Farbe und Form unabhängig sind
+const randProg = {
+  vertexShader: FORM + `uniform vec2 uDreh; uniform float uHoch; attribute vec4 aFarbe; varying vec4 vC;
+    void main() { vec2 p = position.xy, q = vec2(p.x * uDreh.x - p.y * uDreh.y, p.x * uDreh.y + p.y * uDreh.x); float f = form(vec2(q.x, -q.y)), k = clamp((length(p) - 0.985) / 0.175, 0.0, 1.0);
+      vC = aFarbe; gl_Position = projectionMatrix * modelViewMatrix * vec4(p * f, sin(k * 3.14159) * uHoch, 1.0); }`,
+  fragmentShader: `uniform float uKraft; varying vec4 vC; void main() { gl_FragColor = vec4(vC.rgb, vC.a * uKraft);
       #include <colorspace_fragment>
     }` };
 
@@ -94,49 +145,63 @@ export function skinCss(s) {
 // Rand wie ein runder Schwimmreifen: dunkle Kontur innen und außen, dazwischen Schatten, Farbe und ein Lichtstreifen
 const WULST = [[0.0, 0.1], [0.12, 0.1], [0.16, 0.62], [0.36, 0.85], [0.55, 1.0], [0.68, 1.35], [0.78, 1.05], [0.86, 0.85], [0.89, 0.1], [1.01, 0.1]];
 function paintRim(h) {
-  const s = h.skin, rg = RING.clone(), pos = rg.attributes.position, col = new Float32Array(pos.count * 3), ink = new THREE.Color(INK), n = 9;
+  const s = h.skin, rg = RING.clone(), pos = rg.attributes.position, col = new Float32Array(pos.count * 4), ink = new THREE.Color(INK), n = 9;
   for (let i = 0; i < pos.count; i++) {
     const j = Math.floor(i / 121), [q, k] = WULST[Math.min(n, j)], a = Math.atan2(pos.getY(i), pos.getX(i)), r = 0.985 + 0.175 * Math.min(1, q), c = skinColor(s, (a / 6.28319 + 1) % 1);
     pos.setXY(i, Math.cos(a) * r, Math.sin(a) * r);
-    if (k < 0.2) col.set([ink.r, ink.g, ink.b], i * 3); else { const w = Math.max(0, k - 1) * 1.3; col.set([Math.min(1, c.r * k + w * 0.6), Math.min(1, c.g * k + w * 0.6), Math.min(1, c.b * k + w * 0.6)], i * 3); }
+    if (k < 0.2) col.set([ink.r, ink.g, ink.b, 1], i * 4); else { const w = Math.max(0, k - 1) * 1.3; col.set([Math.min(1, c.r * k + w * 0.6), Math.min(1, c.g * k + w * 0.6), Math.min(1, c.b * k + w * 0.6), 1], i * 4); }
   }
-  rg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  rg.setAttribute('aFarbe', new THREE.BufferAttribute(col, 4));
   if (h.rim.geometry !== RING) h.rim.geometry.dispose(); h.rim.geometry = rg;
   const gg = GLOW.clone(), gp = gg.attributes.position, gc = new Float32Array(gp.count * 4);
   for (let i = 0; i < gp.count; i++) {
     const x = gp.getX(i), y = gp.getY(i), r = Math.hypot(x, y), c = skinColor(s, (Math.atan2(y, x) / 6.28319 + 1) % 1);
     gc.set([c.r, c.g, c.b, r < 1.2 ? 0.55 : 0], i * 4);
   }
-  gg.setAttribute('color', new THREE.BufferAttribute(gc, 4));
+  gg.setAttribute('aFarbe', new THREE.BufferAttribute(gc, 4));
   if (h.glow.geometry !== GLOW) h.glow.geometry.dispose(); h.glow.geometry = gg;
 }
-// Aussehen setzen: Farbe oder Avatar (mit Gesicht, Zähnen …)
+// Aussehen setzen: Farbe (mit Augen auf dem Rand) oder Avatar (mit eigenem Gesicht, Zähnen …)
 export function setLook(h, look) {
   h.skin = look; paintRim(h);
-  if (h.deco) { h.decoGrp.remove(h.deco.g); h.deco = null; }
-  if (look.avatar) { h.deco = makeDeco(look); h.decoGrp.add(h.deco.g); }
+  if (h.deco) { h.decoGrp.remove(h.deco.g); h.deco = null; } if (h.augen) { h.augen.weg(); h.augen.mesh.removeFromParent(); h.augen = null; }
+  if (look.avatar) { h.deco = makeDeco(look); h.decoGrp.add(h.deco.g); h.augen = h.deco.augen || null; if (h.augen) h.deco.g.add(h.augen.mesh); }
+  else { h.augen = augenBauen([[-0.36, 0.17, 0, 0.27, -1], [0.36, 0.17, 0, 0.27, 1]], { farbe: look.cols?.[0] || '#5ccf3f' }); h.decoGrp.add(h.augen.mesh); }
 }
 // Alles, was von einem Loch zu sehen ist
+const LEBEN = () => ({ fx: 0, fz: 0, fahrt: 0, lx: null, lz: 0, ruheT: 0, blick: null, froh: 0, mundT: 0, schluckT: 9, schluckS: 0, schlapp: 0 });
 export function lochBauen(ENV) {
   erde = erde || erdBild({ ...ERDE, ...ENV.erde });
-  const grp = new THREE.Group(), flach = m => { m.rotation.x = -Math.PI / 2; return m; };
-  const mask = flach(new THREE.Mesh(circleGeo, maskMat)); mask.position.y = 0.05; mask.renderOrder = -10;
-  const wellMat = new THREE.ShaderMaterial({ ...wellProg, side: THREE.BackSide, uniforms: { uErde: { value: erde }, uR: { value: 1 } } });
-  const well = new THREE.Mesh(wellGeo, wellMat), bottom = flach(new THREE.Mesh(circleGeo, blackMat)); bottom.position.y = -30;
-  const rim = flach(new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }))); rim.position.y = 0.07;
-  const glow = flach(new THREE.Mesh(GLOW, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }))); glow.position.y = 0.06;
+  const grp = new THREE.Group(), flach = m => { m.rotation.x = -Math.PI / 2; m.frustumCulled = false; return m; };
+  const uM = { value: Array.from({ length: 6 }, () => new THREE.Vector2()) }, uDreh = { value: new THREE.Vector2(1, 0) }, uR = { value: 1 }, uBiss = { value: new THREE.Vector2(9, 0) };
+  const mat = (p, uniforms, o) => new THREE.ShaderMaterial({ ...p, uniforms: { uM, ...uniforms }, ...o });
+  const mask = flach(new THREE.Mesh(circleGeo, mat(maskProg, {}, { colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }))); mask.position.y = 0.05; mask.renderOrder = -10;
+  const well = new THREE.Mesh(wellGeo, mat(wellProg, { uErde: { value: erde }, uR, uBiss }, { side: THREE.BackSide })), bottom = flach(new THREE.Mesh(circleGeo, blackMat)); well.frustumCulled = false; well.position.y = 0.05; bottom.scale.setScalar(1.6);   // so hoch wie die Maske, sonst blitzt hinten der Himmel durch
+  const rim = flach(new THREE.Mesh(RING, mat(randProg, { uDreh, uHoch: { value: 0 }, uKraft: { value: 1 } }))); rim.position.y = 0.07;
+  const glow = flach(new THREE.Mesh(GLOW, mat(randProg, { uDreh, uHoch: { value: 0 }, uKraft: { value: 1 } }, { transparent: true, depthWrite: false }))); glow.position.y = 0.06;
   grp.add(mask, well, bottom, rim, glow); scene.add(grp);
   const decoGrp = new THREE.Group(); scene.add(decoGrp);
-  return { grp, rim, glow, wellMat, decoGrp, deco: null };
+  return { grp, rim, glow, bottom, well, mask, uM, uDreh, uR, uBiss, decoGrp, deco: null, augen: null, form: neueForm(), ...LEBEN() };
 }
-export function lochWeg(h) { scene.remove(h.grp, h.decoGrp); h.wellMat.dispose(); h.rim.geometry.dispose(); h.glow.geometry.dispose(); }
-// Pro Bild: Platz, Größe, Pulsieren
+export function lochFrisch(h) { h.form = neueForm(); Object.assign(h, LEBEN()); }   // neue Runde: alles ruhig
+export function lochWeg(h) { scene.remove(h.grp, h.decoGrp); for (const m of [h.mask, h.well, h.rim, h.glow]) m.material.dispose(); h.rim.geometry.dispose(); h.glow.geometry.dispose(); h.augen?.weg(); }
+// Pro Bild: Platz, Größe, Form, Gesicht
 export function lochZeigen(h, dt, now) {
-  h.grp.position.set(h.x, 0, h.z); h.grp.scale.set(h.rShow, 1, h.rShow); h.wellMat.uniforms.uR.value = h.rShow;
-  if (h.skin.spin) { h.rim.rotation.z += dt * h.skin.spin; h.glow.rotation.z = h.rim.rotation.z; }
-  h.pulse = Math.max(0, h.pulse - dt * 3);   // Rand pulst kurz beim Schlucken
-  const ps = 1 + 0.12 * h.pulse, gs = ps * (1 + 0.12 * h.pulse);
-  h.rim.scale.set(ps, ps, 1); h.glow.scale.set(gs, gs, 1);
-  h.glow.material.opacity = h.skin.pulse ? 0.55 + 0.45 * Math.sin(now / 180) : 1;
-  if (h.deco) { h.decoGrp.visible = h.alive; h.decoGrp.position.set(h.x, 0, h.z); h.decoGrp.scale.setScalar(h.rShow * ps); h.deco.anim(now / 1000, dt, h); }
+  const R = h.rShow, t = now / 1000;
+  if (dt > 0) {   // wie schnell und wohin fährt es gerade?
+    const vx = h.lx === null ? 0 : (h.x - h.lx) / dt, vz = h.lx === null ? 0 : (h.z - h.lz) / dt, v = Math.hypot(vx, vz), voll = 5 + 0.75 * R, k = Math.min(1, dt * 12); h.lx = h.x; h.lz = h.z;
+    if (v < voll * 3) { h.fahrt += (Math.min(1, v / voll) - h.fahrt) * k; if (v > 0.3) { h.fx += (vx / v - h.fx) * k; h.fz += (vz / v - h.fz) * k; const l = Math.hypot(h.fx, h.fz) || 1; h.fx /= l; h.fz /= l; } }
+    h.ruheT = v > 0.3 ? 0 : h.ruheT + dt; h.froh -= dt; h.mundT -= dt; h.schluckT += dt; formen(h, dt, t);
+  }
+  h.grp.position.set(h.x, 0, h.z); h.grp.scale.set(R, 1, R); h.uR.value = R; h.bottom.position.y = -TIEF * R;
+  h.uBiss.value.set(h.schluckT * 4.2 - 0.35, h.schluckS * clamp(1.4 - h.schluckT * 1.7, 0, 1));
+  if (h.skin.spin) { h.rim.rotation.z += dt * h.skin.spin; h.glow.rotation.z = h.rim.rotation.z; } h.uDreh.value.set(Math.cos(h.rim.rotation.z), Math.sin(h.rim.rotation.z));
+  h.rim.material.uniforms.uHoch.value = 0.09 * R; h.glow.material.uniforms.uKraft.value = h.skin.pulse ? 0.55 + 0.45 * Math.sin(now / 180) : 1;
+  const m = h.uM.value, a0 = m[0].x, a2 = m[2].x; h.decoGrp.visible = h.alive && h.grp.visible; h.decoGrp.position.set(h.x + m[1].x * R, 0, h.z + m[1].y * R); h.decoGrp.scale.set(R * (1 + a0 + a2), R * (1 + a0), R * (1 + a0 - a2));
+  if (h.deco) h.deco.anim(t, dt, h);
+  else if (h.augen) {   // kleine Löcher haben große Kinderaugen
+    const g = 1 + 0.55 / (1 + Math.max(0, R - 0.6) * 1.4), f = randBei(h, 0, -1); h.decoGrp.scale.setScalar(R); h.decoGrp.position.set(h.x, 0, h.z); h.augen.mesh.scale.setScalar(g); h.augen.mesh.position.set(0, 0, -(1.02 * f + 0.1 * g));
+    if (h.skin.spin || h.skin.rainbow) h.augen.u.uFarbe.value.copy(skinColor(h.skin, ((0.25 - h.rim.rotation.z / 6.28319) % 1 + 1) % 1));
+  }
+  if (h.augen) augenLeben(h.augen, h, dt);
 }

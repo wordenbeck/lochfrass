@@ -216,7 +216,7 @@ export function bus(x, z, ry, drive) {   // Stadtbus (vorne = +x): einzelne Fens
     P(GE.box, '#fff6c8', 3.32, 0.98, 0.62, 0.05, 0.16, 0.3), P(GE.box, '#fff6c8', 3.32, 0.98, -0.62, 0.05, 0.16, 0.3)];
   for (const [wx, ww] of [[2.85, 0.75], [1.95, 0.82], [1.0, 0.82], [0.05, 0.82], [-0.9, 0.82], [-1.85, 0.82], [-2.8, 0.7]]) parts.push(P(GE.box, glass, wx, 1.97, -0.96, ww, 0.72, 0.02));
   for (const [wx, ww] of [[1.95, 0.82], [1.0, 0.82], [-1.05, 0.82], [-2.0, 0.82], [-2.8, 0.7]]) parts.push(P(GE.box, glass, wx, 1.97, 0.96, ww, 0.72, 0.02));
-  for (const dx of [2.85, -0.1]) parts.push(P(GE.box, door, dx, 1.5, 0.96, 0.84, 1.6, 0.02), P(GE.box, dark, dx, 1.5, 0.975, 0.03, 1.6, 0.02));
+  for (const dx of [2.85, -0.1]) parts.push(P(GE.box, door, dx, 1.5, 0.965, 0.84, 1.6, 0.03), P(GE.box, dark, dx, 1.5, 0.985, 0.03, 1.6, 0.02));
   for (const s of [-1, 1]) parts.push(P(GE.box, dark, 3.42, 2.15, s * 0.9, 0.3, 0.05, 0.05), P(GE.box, dark, 3.56, 1.98, s * 1.04, 0.06, 0.32, 0.14));
   wheels(parts, [[2.25, 0.88], [-2.2, 0.88], [2.25, -0.88], [-2.2, -0.88]], 0.45);
   return add(build(parts), x, z, { v: 40, ry, cols: [cBox(3.3, 1.39, 0.97, 0, 1.39)], ...(drive ? { drive } : {}) });

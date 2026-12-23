@@ -1,9 +1,9 @@
 // Lochfrass! – Hauptprogramm: Spieler, Löcher, Gegner, Anzeige, Menüs
-import { THREE, scene, objects, MAP, rand, clamp, getBoss, U } from './kit.js';
+import { THREE, scene, objects, MAP, rand, clamp, getBoss, onRoad, U, ERDFARBE } from './kit.js';
 import { camera, renderer, initRender, buildWorld, bossReady, sync, aufwaermen, zeichne, resize, tempo, STAT, blocks, aufloesung } from './render.js';
-import { TIEF, lochBauen, lochWeg, lochZeigen, setLook, skinColor, skinCss } from './loch.js';
+import { TIEF, lochBauen, lochFrisch, lochWeg, lochZeigen, lochBeisst, lochSchluckt, lochWaechst, setLook, skinColor, skinCss } from './loch.js';
 import { initEffekte, updateEffekte, puff, puffRing, welle } from './effekte.js';
-import { walkStep, driveCar, scooterStep, canResume, feldNeu, feldAus, verkehrsZeit, VERKEHR } from './leben.js';
+import { walkStep, driveCar, scooterStep, canResume, feldNeu, feldAus, verkehrsZeit, VERKEHR, MELDEN } from './leben.js';
 import * as PH from './physics.js';
 import { AVATARS } from './avatars.js';
 
@@ -28,41 +28,57 @@ const MODES = {
   solo: { label: 'Solo', desc: 'Ohne Gegner: Schluck in 2 Minuten so viel wie möglich.' },
   battle: { label: 'Battle', desc: 'Wer geschluckt wird, ist raus. Das letzte Loch gewinnt, bei Zeitablauf zählen die Punkte.' },
 };
-const SOLO_STARS = [0.25, 0.5, 0.8];            // Anteil der Welt für 1/2/3 Sterne im Solo-Modus
+const SOLO_STARS = [0.1, 0.4, 0.7];             // Anteil der Welt für 1/2/3 Sterne im Solo-Modus. Der Autopilot schafft schwach 8 %, mittel 39 %, stark 61 %
 // Schwierigkeit: s0/s1 = Tempo der Gegner am Anfang/Ende der Anlaufzeit (ramp, Sekunden)
-// grow = wie schnell Gegner wachsen (1 = so schnell wie du), huntDelay = ab wann sie dich im Klassik-Modus jagen, battleHunt = dasselbe im Battle-Modus
+// verzug = wie viele Sekunden die Gegner hinter dem Fahrplan (weiter unten) herwachsen, voraus = so viele Sekunden will der Rivale dir voraus sein (0: kein Rivale)
+// huntDelay = ab wann sie dich im Klassik-Modus jagen, battleHunt = dasselbe im Battle-Modus, jagd/puste = so lange jagen sie, so lange brauchen sie danach Pause
+// schon = Schonzeit in Sekunden, nachdem du geschluckt wurdest
 // lead = Bremse: Gegner, die schon größer sind als du, wachsen nur mit diesem Anteil weiter (damit kein Bot zum Riesen wird)
-// stars = Punkte für 1/2/3 Sterne im Klassik-Modus, als Vielfaches des Weltwerts (mit Combo geht es über 1 hinaus)
+// stars = Punkte für 1/2/3 Sterne im Klassik-Modus, als Vielfaches des Weltwerts (mit Combo geht es über 1 hinaus). Mit dem Autopilot eingemessen (Dezember 2026):
+// Leicht: 1 Stern schaffen auch Anfänger ab und zu. Überall: 2 Sterne braucht eine gute Runde, 3 Sterne eine sehr gute mit langer Combo
 const DIFFS = {
-  leicht: { label: 'Leicht', bots: 3, grow: 0.75, lead: 0.4, s0: 0.55, s1: 0.8, ramp: 90, huntPlayer: false, huntDelay: 999, battleHunt: 50, smart: 0.55,
-    stars: [0.45, 1.4, 2.9], desc: 'Gegner bleiben gemütlich und jagen dich nie.',
+  leicht: { label: 'Leicht', bots: 3, verzug: [16, 28, 40], lead: 0.4, voraus: 0, schon: 20, s0: 0.55, s1: 0.8, ramp: 90, huntPlayer: false, huntDelay: 999, battleHunt: 50, jagd: 4, puste: 10, smart: 0.55,
+    stars: [0.15, 0.6, 1.6], desc: 'Gegner bleiben gemütlich und jagen dich nie.',
     bdesc: 'Gegner bleiben gemütlich und jagen dich erst ab Sekunde 50.' },
-  normal: { label: 'Normal', bots: 3, grow: 0.95, lead: 0.55, s0: 0.65, s1: 0.92, ramp: 60, huntPlayer: true, huntDelay: 40, battleHunt: 30, smart: 0.8,
-    stars: [0.4, 1.2, 2.6], desc: 'Gegner starten langsam, werden flotter und jagen dich ab Sekunde 40.',
+  normal: { label: 'Normal', bots: 3, verzug: [8, 20, 34], lead: 0.55, voraus: 6, schon: 16, s0: 0.65, s1: 0.92, ramp: 60, huntPlayer: true, huntDelay: 40, battleHunt: 30, jagd: 5, puste: 8, smart: 0.8,
+    stars: [0.35, 0.9, 1.5], desc: 'Gegner starten langsam, werden flotter und jagen dich ab Sekunde 40.',
     bdesc: 'Gegner starten langsam, werden flotter und jagen dich ab Sekunde 30.' },
-  schwer: { label: 'Schwer', bots: 4, grow: 1.05, lead: 0.75, s0: 0.75, s1: 0.95, ramp: 40, huntPlayer: true, huntDelay: 25, battleHunt: 20, smart: 0.9,
-    stars: [0.3, 0.9, 2.0], desc: '4 Gegner, schnell auf Tempo, jagen dich schon ab Sekunde 25.',
+  schwer: { label: 'Schwer', bots: 4, verzug: [2, 10, 18, 28], lead: 0.75, voraus: 7, schon: 9, s0: 0.75, s1: 0.95, ramp: 40, huntPlayer: true, huntDelay: 25, battleHunt: 20, jagd: 7, puste: 5, smart: 0.9,
+    stars: [0.3, 0.8, 1.25], desc: '4 Gegner, schnell auf Tempo, jagen dich schon ab Sekunde 25.',
     bdesc: '4 Gegner, schnell auf Tempo, jagen dich ab Sekunde 20.' },
 };
 const SKINS = [
   { id: 'minze', name: 'Minze', stars: 0, cols: ['#2fd3b9'] },
   { id: 'koralle', name: 'Koralle', stars: 1, cols: ['#ff5a4e'] },
-  { id: 'gold', name: 'Gold', stars: 3, cols: ['#ffd23f', '#ff9f1c'], spin: 0.6 },
-  { id: 'bonbon', name: 'Bonbon', stars: 5, cols: ['#ff7ac6', '#9b6bff'], spin: 0.8 },
-  { id: 'regenbogen', name: 'Regenbogen', stars: 8, rainbow: true, spin: 1 },
-  { id: 'lava', name: 'Lava', stars: 12, cols: ['#ff3d00', '#ffb300', '#ff3d00', '#ffe066'], spin: 1.6, pulse: true },
-  { id: 'galaxie', name: 'Galaxie', stars: 16, cols: ['#6a5cff', '#00e5ff', '#ff4fd8'], spin: 1.2, pulse: true },
+  { id: 'gold', name: 'Gold', stars: 4, cols: ['#ffd23f', '#ff9f1c'], spin: 0.6 },
+  { id: 'bonbon', name: 'Bonbon', stars: 9, cols: ['#ff7ac6', '#9b6bff'], spin: 0.8 },
+  { id: 'regenbogen', name: 'Regenbogen', stars: 17, rainbow: true, spin: 1 },
+  { id: 'lava', name: 'Lava', stars: 30, cols: ['#ff3d00', '#ffb300', '#ff3d00', '#ffe066'], spin: 1.6, pulse: true },
+  { id: 'galaxie', name: 'Galaxie', stars: 50, cols: ['#6a5cff', '#00e5ff', '#ff4fd8'], spin: 1.2, pulse: true },
 ];
 const LOOKS = [...SKINS, ...AVATARS];
 const BOTS = [['Mampf', '#ff8a3d'], ['Schlürf', '#ffd23f'], ['Krümel', '#9b6bff'], ['Happs', '#4f8bff']];
-const TIERS = [[0.6, 'Kanaldeckel'], [1.2, 'Gully'], [2.2, 'Krater'], [4.5, 'Schlund'], [8, 'Abgrund'], [11, 'Schwarzes Loch'], [999, '']];
-// Stufen der XP-Leiste: bei welchem Loch-Radius die nächste Stufe erreicht ist
-const STAGES = [0.6, 0.7, 0.95, 1.5, 1.75, 2.35, 4.95, 8.5, 10.55];
-const STAGE_NAMES = ['Klein', 'Laternen', 'Büsche', 'Autos', 'Bäume', 'Brunnen', 'Häuser', 'Blöcke', 'Endboss'];   // nur für Testausgaben
-let GROWTH = 0.28;
-let GROWTH_EXP = 0.5;
-const radiusFor = m => R0 + GROWTH * Math.pow(m, GROWTH_EXP);
-const massFor = r => r <= R0 ? 0 : Math.pow((r - R0) / GROWTH, 1 / GROWTH_EXP);   // Umkehrung: welche Masse für Radius r
+// ---------- Stufen ----------
+// Neun Stufen. Jede macht das Loch um etwa denselben Faktor größer und schaltet eine neue Sorte Dinge frei (ENV.passt).
+// Wie lange eine Stufe dauert, bestimmen die XP je Stufe (ENV.xp). Sie sind je Welt mit dem Autopilot eingemessen: rund 8 Sekunden am Anfang, gut 14 am Ende.
+const STAGES = [0.6, 0.82, 1.1, 1.6, 2.25, 3.2, 4.95, 7.75, 10.55];   // Loch-Radius am Anfang jeder Stufe
+const LOCHNAMEN = ['Mauseloch', 'Gully', 'Kaninchenbau', 'Schlagloch', 'Krater', 'Schacht', 'Schlund', 'Abgrund', 'Schwarzes Loch'];
+const UNTERWEGS = 0.35;   // dieser Teil des Wachstums kommt schon beim Fressen, der Rest als Schub beim Aufstieg
+const ZULETZT = 0.3;      // nach der letzten Stufe wächst das Loch höchstens noch um diesen Anteil
+let AB = [0];             // ab wie vielen XP jede Stufe beginnt
+const stufenXp = xp => { AB = xp.reduce((a, x) => [...a, a[a.length - 1] + x], [0]); };
+const stufeVon = m => { let i = 0; while (i + 1 < AB.length && m >= AB[i + 1]) i++; return i; };
+function radiusFor(m) {
+  const i = stufeVon(m), r = STAGES[i];
+  if (i + 1 === STAGES.length) return r * (1 + ZULETZT * (1 - Math.exp((AB[i] - m) / 3000)));
+  return r * Math.pow(STAGES[i + 1] / r, UNTERWEGS * (m - AB[i]) / (AB[i + 1] - AB[i]));
+}
+function massFor(r) {   // Umkehrung: wie viele XP für Radius r (zwischen zwei Stufen: kurz vor dem Aufstieg)
+  let i = 0; while (i + 1 < STAGES.length && r >= STAGES[i + 1]) i++;
+  const k = Math.log(Math.max(1, r / STAGES[i]));
+  if (i + 1 === STAGES.length) return AB[i] - 3000 * Math.log(Math.max(0.01, 1 - (Math.exp(k) - 1) / ZULETZT));
+  return AB[i] + (AB[i + 1] - AB[i]) * Math.min(0.999, k / Math.log(STAGES[i + 1] / STAGES[i]) / UNTERWEGS);
+}
 let shownStage = -1;
 
 // ================= Speicher (nur lokal auf dem Gerät) =================
@@ -72,12 +88,12 @@ const store = {
   del(k) { try { localStorage.removeItem('lochfrass-' + k); } catch {} },
 };
 // Spieler-Profile: jeder hat eigene Sterne, Bestwerte, Punkte und Löcher
-const newProfile = name => ({ name, points: 0, rounds: 0, look: 'minze', world: 'vorstadt', mode: 'klassik', diff: 'normal', stars: {}, best: {} });
+const newProfile = name => ({ name, points: 0, rounds: 0, look: 'minze', world: 'vorstadt', mode: 'klassik', diff: 'normal', stars: {}, best: {}, bestAlt: {}, frei: [] });
 const newId = () => 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1000);
 let PROF = store.get('profiles', null);
 if (!PROF || !Array.isArray(PROF.list)) {   // erster Start mit Profilen: alten Spielstand übernehmen
   PROF = { list: [], cur: null };
-  const p = newProfile('Spieler 1'); let any = false;
+  const { frei, ...p } = newProfile('Spieler 1'); let any = false;   // ohne frei: Daran erkennt loadProfile einen alten Spielstand
   const take = (oldKey, newKey) => { const s = store.get('stars-1-' + oldKey, 0), b = store.get('best-1-' + oldKey, 0);
     if (s) { p.stars['vorstadt|' + newKey] = s; any = true; } if (b) { p.best['vorstadt|' + newKey] = b; any = true; } };
   take('solo', 'solo');
@@ -88,7 +104,14 @@ if (!PROF || !Array.isArray(PROF.list)) {   // erster Start mit Profilen: alten 
   }
   store.set('profiles', PROF);
 }
-const loadProfile = id => ({ ...newProfile('?'), ...store.get('p-' + id, {}) });
+// Spielstände von vor dem Umbau im Dezember 2026: Farben kosteten weniger Sterne, und Punkte gab es viel mehr.
+// Was jemand schon freigespielt hatte, behält er (frei). Alte Bestwerte stehen getrennt daneben (bestAlt), damit neue Rekorde möglich sind.
+const FRUEHER = { gold: 3, bonbon: 5, regenbogen: 8, lava: 12, galaxie: 16 };
+function loadProfile(id) {
+  const alt = store.get('p-' + id, {}), p = { ...newProfile('?'), ...alt };
+  if (!alt.frei) { const n = Object.values(p.stars).reduce((s, v) => s + v, 0); p.frei = Object.keys(FRUEHER).filter(k => n >= FRUEHER[k]); p.bestAlt = p.best; p.best = {}; store.set('p-' + id, p); }
+  return p;
+}
 let meId = PROF.cur && PROF.list.some(p => p.id === PROF.cur) ? PROF.cur : null;
 let me = meId ? loadProfile(meId) : null;
 const saveMe = () => { if (meId) store.set('p-' + meId, me); };
@@ -111,12 +134,12 @@ const MAX_WORLD = Object.keys(MODES).reduce((s, m) => s + modeMax(m), 0), MAX_ST
 let modeKey = me && MODES[me.mode] ? me.mode : 'klassik';
 let diffKey = me && DIFFS[me.diff] ? me.diff : 'normal';
 const lookById = id => LOOKS.find(l => l.id === id) || SKINS[0];
-const lookOk = (l, p = me) => l.avatar ? (p ? p.points : 0) >= l.pts : totalStars(p) >= l.stars;
+const lookOk = (l, p = me) => l.avatar ? (p ? p.points : 0) >= l.pts : totalStars(p) >= l.stars || !!p?.frei?.includes(l.id);
 const myLook = () => { const l = me ? lookById(me.look) : SKINS[0]; return lookOk(l) ? l : SKINS[0]; };
 
 // ================= Sound: wird im Browser erzeugt, keine Audio-Dateien =================
 const SND = (() => {
-  let ctx = null, out = null, noiseBuf = null, on = store.get('sound', true), lastPlop = 0;
+  let ctx = null, out = null, noiseBuf = null, on = store.get('sound', true), lastPlop = 0, lastRuelps = 0, lastHuch = 0, lastQuiek = 0, lastHupe = 0;
   // iPad: Ton darf erst nach einer Berührung starten, deshalb init() bei jedem Antippen
   function init() {
     if (!ctx) {
@@ -146,13 +169,33 @@ const SND = (() => {
     init,
     get on() { return on; },
     toggle() { on = !on; store.set('sound', on); if (out) out.gain.value = on ? 0.55 : 0; },
-    plop(v) {   // kleine Dinge klingen hell, größere tiefer
-      const now = performance.now(); if (now - lastPlop < 55) return; lastPlop = now;
-      const f = 700 / Math.sqrt(v) * (0.9 + Math.random() * 0.2); tone('sine', f * 1.8, f * 0.7, 0.13, 0.22);
+    plop(v, art, m) {   // Kleines klingt hell, Größeres tiefer, und mit jeder Combo-Stufe (m) klettert der Ton nach oben. art: woraus das Ding ist (render.js)
+      const now = performance.now(); if (now - lastPlop < 110) return; lastPlop = now;
+      const f = 700 / Math.sqrt(v) * [1, 1, 1.12, 1.26, 1.5, 1.68][m] * (0.95 + Math.random() * 0.1); tone('sine', f * 1.8, f * 0.7, 0.13, 0.22);
+      if (art === 'mensch') { const q = 0.85 + Math.random() * 0.4; tone('sine', 620 * q, 1180 * q, 0.07, 0.05, 0.02); tone('sine', 1180 * q, 340 * q, 0.24, 0.07, 0.09); }   // „Huiii!“
+      else if (art === 'tier') { const q = 0.9 + Math.random() * 0.4; tone('triangle', 900 * q, 1500 * q, 0.06, 0.05, 0.02); tone('triangle', 1500 * q, 760 * q, 0.1, 0.05, 0.08); }
+      else if (art === 'blech') { tone('square', 230, 130, 0.08, 0.045); tone('triangle', 1320, 1240, 0.2, 0.05, 0.01); noise(0.09, 0.12, 2600); }
+      else if (art === 'laub') noise(0.2, 0.13, 3400, 0.02);
     },
     thud(k) { tone('sine', 150, 38, 0.5, 0.4 + k * 0.3); noise(0.4 + k * 0.4, 0.16 + k * 0.2, 380); },
     levelUp() { [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f * 1.01, 0.2, 0.2, i * 0.085)); },
     combo(m) { const f = 520 * Math.pow(1.19, m); tone('square', f, f * 1.5, 0.12, 0.06); tone('triangle', f * 1.5, f * 2, 0.15, 0.1, 0.06); },
+    ruelps() {   // zufriedener kleiner Rülpser nach einem richtig großen Bissen
+      const now = performance.now(); if (!ok() || now - lastRuelps < 9000) return; lastRuelps = now;
+      const t = ctx.currentTime + 0.5, d = 0.34 + Math.random() * 0.14, o = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(), f0 = 92 + Math.random() * 22;
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.35, t + d * 0.35); o.frequency.linearRampToValueAtTime(f0 * 0.72, t + d);
+      m.type = 'triangle'; m.frequency.value = 26; mg.gain.value = 24; m.connect(mg); mg.connect(o.frequency);   // flattert
+      f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(720, t + d * 0.35); f.frequency.linearRampToValueAtTime(300, t + d);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.34, t + 0.04); g.gain.setValueAtTime(0.34, t + d * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(f); f.connect(g); g.connect(out); for (const q of [o, m]) { q.start(t); q.stop(t + d + 0.05); }
+    },
+    huch() {   // erschrockenes Quieken: ein größeres Loch ist ganz nah
+      const now = performance.now(); if (now - lastHuch < 7000) return; lastHuch = now;
+      tone('sine', 620, 1180, 0.1, 0.1); tone('sine', 1180, 940, 0.16, 0.09, 0.09); tone('sine', 1240, 900, 0.16, 0.05, 0.26);
+    },
+    quiek() { const now = performance.now(); if (now - lastQuiek < 320) return; lastQuiek = now; const f = 880 + Math.random() * 520; tone('sine', f, f * 1.45, 0.09, 0.07); tone('sine', f * 1.45, f * 1.1, 0.1, 0.055, 0.08); },   // jemand erschrickt
+    hupe() { const now = performance.now(); if (now - lastHupe < 1400) return; lastHupe = now; for (const d of [0, 0.19]) for (const f of [392, 494]) tone('square', f, f, 0.14, 0.05, d); },
+    plopp() { tone('sine', 180, 640, 0.13, 0.26); tone('sine', 640, 520, 0.08, 0.1, 0.12); },   // taucht wieder auf
     gulp() { tone('sine', 420, 70, 0.45, 0.4); tone('triangle', 260, 50, 0.5, 0.2, 0.05); },
     lose() { [392, 330, 262].forEach((f, i) => tone('triangle', f, f * 0.97, 0.26, 0.2, i * 0.2)); },
     rumble() { noise(3, 0.45, 160); tone('sine', 70, 28, 3, 0.45); },
@@ -171,7 +214,9 @@ for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListen
 // ================= Welt bauen =================
 $('loadTxt').textContent = 'Baue ' + WORLD.name + ' …';
 const WM = await import(`./world-${worldId}.js`);
+if (WM.env.erde) [ERDFARBE[0], ERDFARBE[1]] = WM.env.erde.schichten;
 WM.create();
+stufenXp(WM.env.xp);
 const ENV = WM.env, BOSS = getBoss(), ALLE = objects.slice();   // ALLE: alle Dinge der Welt, objects: was noch nicht gefressen ist
 initRender(ENV);
 const WELT = buildWorld(objects);   // alles in die großen Speicherblöcke (render.js)
@@ -186,7 +231,7 @@ function weltAufbauen() {
   objects.length = 0;
   for (const s of START) {
     const o = s.o; o.g.position.copy(s.p); o.g.rotation.copy(s.r); o.ang = s.ang; o.amp = s.amp;
-    Object.assign(o, { gone: false, ph: 0, body: null, fk: 1, near: false, sunk: false, sinkT: 0, jamT: 0, jamDone: false, zellen: null });
+    Object.assign(o, { gone: false, ph: 0, body: null, fk: 1, near: false, sunk: false, mitte: null, zellen: null });
     if (s.walk) o.walk = { ...s.walk }; if (s.drive) o.drive = { ...s.drive }; if (s.scoot) o.scoot = { ...s.scoot };
     objects.push(o);
     if (!o.walk && !o.drive && !o.scoot) PH.addStatic(o);   // alles Stehende bekommt einen festen Körper
@@ -198,25 +243,43 @@ function weltAufbauen() {
 weltAufbauen();
 
 // ================= Löcher (Spieler + Gegner) =================
-const lookIcon = (l, size) => `<span class="lk" style="width:${size}px;height:${size}px;background:${skinCss(l)}">${l.avatar ? `<em style="font-size:${Math.round(size * 0.52)}px">${l.emoji}</em>` : ''}</span>`;
+const AUGEN = `<svg class="auge" viewBox="0 0 100 100" aria-hidden="true">${[[31, 33], [69, 67]].map(([x, p]) => `<g><circle cx="${x}" cy="13" r="17" fill="#fff" stroke="#1d2433" stroke-width="5.5"/><circle cx="${p}" cy="17" r="9" fill="#1d2433"/><circle cx="${p - 4}" cy="12.5" r="3.4" fill="#fff"/></g>`).join('')}</svg>`;   // dasselbe Gesicht wie im Spiel
+const lookIcon = (l, size) => `<span class="lk" style="width:${size}px;height:${size}px;background:${skinCss(l)}">${l.avatar ? `<em style="font-size:${Math.round(size * 0.52)}px">${l.emoji}</em>` : AUGEN}</span>`;
 const holes = [];
-const FRISCH = { x: 0, z: 0, mass: 0, score: 0, r: R0, rShow: R0, px: 0, pz: 0, speed: 0, alive: true, dead: 0, grace: 2, think: 0, tx: 0, tz: 0, kills: 0, deaths: 0, lastKill: -99,
-  pulse: 0, cn: 0, ct: 0, cm: 1, out: false, place: 0, by: null, rel: '', lock: 0, collar: null, tgt: null, closeSince: 0, wig: 0, skip: null };
+const KEIM = 0.1;   // so klein taucht ein Loch auf, dann wächst es in einer guten halben Sekunde auf seine Größe
+const FRISCH = { x: 0, z: 0, mass: 0, score: 0, r: R0, rShow: KEIM, px: 0, pz: 0, speed: 0, alive: true, dead: 0, grace: 2, think: 0, tx: 0, tz: 0, kills: 0, deaths: 0, lastKill: -99,
+  stufe: 0, cn: 0, ct: 0, cm: 1, out: false, place: 0, by: null, rel: '', lock: 0, collar: null, tgt: null, closeSince: 0, wig: 0, skip: null, jagt: null, jagdBis: 0, puste: 0, schon: 0, satt: 0, hoch: 0 };
 function makeHole(name, skin, isPlayer) {
   const h = { ...lochBauen(ENV), idx: holes.length, name, skin, isPlayer, ...FRISCH };
   setLook(h, skin);
   if (!isPlayer) { h.tag = document.createElement('div'); h.tag.className = 'tag'; h.tag.textContent = name; document.body.appendChild(h.tag); }
   holes.push(h); return h;
 }
+const zurueck = h => h.isPlayer && diffKey !== 'schwer' ? 1 : 2;   // so viele Stufen kostet es, geschluckt zu werden
 function spawn(h) {
   for (let tries = 0; tries < 60; tries++) {
     h.x = rand(-MAP + 15, MAP - 15); h.z = rand(-MAP + 15, MAP - 15);
     if (holes.every(o => o === h || Math.hypot(o.x - h.x, o.z - h.z) > 35)) break;
   }
-  h.mass = 0; h.r = h.rShow = R0; h.alive = true; h.grace = 2.5; h.grp.visible = true; h.px = h.x; h.pz = h.z; h.lock = 0;
+  h.mass = AB[Math.max(0, h.stufe - zurueck(h))]; h.r = radiusFor(h.mass); h.rShow = KEIM; h.lx = null; h.alive = true;   // geschluckt worden: ein oder zwei Stufen zurück
+  h.grace = 2.5; h.jagt = null; h.puste = 0; h.grp.visible = true; h.px = h.x; h.pz = h.z; h.lock = 0;
+}
+// Jede Runde beginnt woanders: neben der Straße, mit genug Kleinkram für das kleinste Loch und ohne ein Haus, das die Sicht verstellt
+let letzterBlock = '';
+function startPlatz() {
+  for (let k = 0; k < 500; k++) {
+    const x = rand(-66, 66), z = rand(-66, 66), block = Math.floor(x / 30) + '|' + Math.floor(z / 30); let futter = 0, gut = block !== letzterBlock && !onRoad(x, z, 4) && Math.hypot(BOSS.g.position.x - x, BOSS.g.position.z - z) > 22;
+    if (gut) for (const { o, p } of START) {
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (o.drive || o.boss) continue;
+      if (o.s < 0.6) { if (d < 6.5) futter++; } else if (d < o.rad + 1.5) { gut = false; break; }
+      if (o.h > 1.8 && dz > 0 && Math.abs(dx) < o.rad * 0.8 + 1 && o.h > (dz - o.rad * 0.8) * 1.3) { gut = false; break; }
+    }
+    if (gut && futter >= 6) { letzterBlock = block; return { x, z, px: x, pz: z }; }
+  }
+  return { x: 0, z: 4, px: 0, pz: 4 };
 }
 const player = makeHole('Du', myLook(), true);
-player.x = 0; player.z = 4;
+Object.assign(player, startPlatz());
 let bots = [];
 
 initEffekte(ENV);
@@ -263,20 +326,25 @@ const ramp = () => clamp(elapsed / D.ramp, 0, 1);
 function think(b, smart, mayHuntPlayer) {
   let fx = 0, fz = 0, threat = false;
   for (const o of holes) {   // vor Größeren fliehen
-    if (o === b || !o.alive || o.r < b.r * 1.25) continue;
+    if (o === b || !o.alive || o.r < b.r * SCHLUCKT) continue;
     const d = Math.hypot(o.x - b.x, o.z - b.z);
-    if (d < o.r + 7) { fx += (b.x - o.x) / (d || 1); fz += (b.z - o.z) / (d || 1); threat = true; }
+    if (d < o.r + (b.isPlayer && o.jagt !== b ? 3 : 7)) { fx += (b.x - o.x) / (d || 1); fz += (b.z - o.z) / (d || 1); threat = true; }
   }
   if (threat) {
     let tx = clamp(b.x + fx * 12, -MAP + 8, MAP - 8), tz = clamp(b.z + fz * 12, -MAP + 8, MAP - 8);
     if (Math.hypot(tx - b.x, tz - b.z) < 4) { tx = clamp(b.x - fz * 12, -MAP + 8, MAP - 8); tz = clamp(b.z + fx * 12, -MAP + 8, MAP - 8); }   // in der Ecke: seitlich weg
     b.tx = tx; b.tz = tz; return;
   }
-  for (const o of holes) {   // Kleinere jagen
-    if (o === b || !o.alive || o.grace > 0 || o.r * 1.3 > b.r) continue;
-    if (o.isPlayer && !mayHuntPlayer) continue;
-    if (Math.hypot(o.x - b.x, o.z - b.z) < (modeKey === 'battle' ? 24 : 16)) { b.tx = o.x; b.tz = o.z; return; }
+  // Kleinere jagen: ein paar Sekunden lang, dann geht dem Jäger die Puste aus und er lässt eine Weile locker (jagd und puste in DIFFS)
+  if (b.jagt && elapsed > b.jagdBis) { b.jagt = null; b.puste = elapsed + D.puste; b.schlapp = 2.2; }
+  if (elapsed > b.puste) for (const o of holes) {
+    if (o === b || !o.alive || o.grace > 0 || o.r * (SCHLUCKT + 0.05) > b.r) continue;
+    if (o.isPlayer && (!mayHuntPlayer || elapsed < o.schon)) continue;
+    if (Math.hypot(o.x - b.x, o.z - b.z) < (o.isPlayer && b.rivale ? 36 : modeKey === 'battle' ? 24 : 16)) {   // der Rivale wittert dich von weiter weg
+      if (b.jagt !== o) { b.jagt = o; b.jagdBis = elapsed + D.jagd + (modeKey === 'battle' || (o.isPlayer && b.rivale) ? 3 : 0); }
+      b.tx = o.x; b.tz = o.z; return; }
   }
+  b.jagt = null;
   if (b.isPlayer && !BOSS.gone && !BOSS.sinking && b.rShow >= BOSS.need && Math.random() < smart) {   // Autopilot folgt dem Pfeil zum Endboss
     b.tx = BOSS.g.position.x; b.tz = BOSS.g.position.z; return;
   }
@@ -286,7 +354,7 @@ function think(b, smart, mayHuntPlayer) {
   let best = null, bestVal = 0, curVal = 0;
   for (const o of objects) {   // sonst: lohnendstes Objekt in der Nähe, das ins Loch passt
     if (o.gone || o.boss || o.s > R * 0.9) continue;
-    const p = o.g.position; if (p.y < -0.3) continue;
+    const p = o.mitte || o.g.position; if (o.sunk) continue;
     if (skip.get(o) > elapsed) continue;
     if (o.size * 0.5 > R * 0.9) { const q = o.g.quaternion; if (1 - 2 * (q.x * q.x + q.z * q.z) < 0.5) continue; }   // liegt quer: passt erst später
     const val = o.v / (Math.hypot(p.x - b.x, p.z - b.z) + 4);
@@ -295,7 +363,7 @@ function think(b, smart, mayHuntPlayer) {
   }
   if (curVal > bestVal * 0.7) best = b.tgt;   // beim alten Ziel bleiben, wenn es fast genauso gut ist
   if (best) {
-    const c = best.ph === 1 && best.body ? best.body.worldCom() : best.g.position;
+    const c = best.ph === 1 && best.body ? best.body.worldCom() : best.mitte || best.g.position;
     let tx = c.x, tz = c.z;
     // dasselbe Ding (oder dasselbe Haus) schon eine Weile direkt dran?
     const same = b.tgt && (best === b.tgt || (best.link && best.link === b.tgt.link));
@@ -313,23 +381,44 @@ function think(b, smart, mayHuntPlayer) {
   } else { b.tx = rand(-MAP + 10, MAP - 10); b.tz = rand(-MAP + 10, MAP - 10); }
 }
 
+// Wohin schaut ein Loch? Erst auf die Gefahr, dann auf ein Loch, das es schlucken kann, sonst auf den nächsten Bissen
+const SCHLUCKT = 1.2;   // so viel größer muss ein Loch sein, um ein anderes zu schlucken
+function umschauen(h) {
+  let art = '', ziel = null, nah = 9 + h.rShow; const R = h.rShow;
+  for (const o of holes) { if (o === h || !o.alive) continue; const d = Math.hypot(o.x - h.x, o.z - h.z) - o.rShow, gr = o.rShow >= R * SCHLUCKT;
+    if ((gr || (R >= o.rShow * SCHLUCKT && art !== 'angst' && o.grace <= 0)) && (d < nah || (gr && art !== 'angst' && d < 9 + R))) { nah = d; art = gr ? 'angst' : 'gier'; ziel = o; } }
+  if (!ziel) { nah = R + 1.4 + R * 0.6;
+    for (const o of objects) { if (o.gone || o.sunk || o.s > R || o.boss) continue; const p = o.mitte || o.g.position, dx = p.x - h.x, dz = p.z - h.z; if (dx > nah || dx < -nah || dz > nah || dz < -nah) continue;
+      const d = Math.hypot(dx, dz) * (1 - 0.35 * h.fahrt * (dx * h.fx + dz * h.fz) / (Math.hypot(dx, dz) || 1)); if (d < nah) { nah = d; art = 'futter'; ziel = p; } } }   // was vor ihm liegt, zählt als näher
+  if (h.isPlayer && art === 'angst' && h.blick?.art !== 'angst' && running && !ende) SND.huch();
+  h.blick = ziel ? { x: ziel.x, z: ziel.z, art } : null;
+}
+
 // ================= Anzeige =================
 const card = $('card'), board = $('board');
 const CROWN = '<svg viewBox="0 0 44 34"><path d="M5 30 L3 9 L14 17 L22 4 L30 17 L41 9 L39 30 Z" fill="#ffd23f" stroke="#1d2433" stroke-width="3.5" stroke-linejoin="round"/>' +
   '<path d="M6 25 H38" stroke="#1d2433" stroke-width="3"/><circle cx="22" cy="19" r="3.2" fill="#ff5a4e" stroke="#1d2433" stroke-width="2"/></svg>';
 $('crown').innerHTML = CROWN;
-let pops = 0;
-function popup(text, h, color = '#fff') {
-  if (pops > 7) return;   // nicht zu viele Zahlen gleichzeitig
-  const p = new THREE.Vector3(h.x, 1, h.z).project(camera);
-  const el = document.createElement('div'); el.className = 'pop'; el.textContent = text; el.style.color = color;
-  el.style.left = (p.x + 1) / 2 * innerWidth + 'px'; el.style.top = (1 - p.y) / 2 * innerHeight + 'px';
-  document.body.appendChild(el); pops++; setTimeout(() => { el.remove(); pops--; }, 800);
+// Punkte am Loch: Krümel werden kurz gesammelt und erscheinen als eine Zahl links oder rechts am Rand. Ein ordentlicher Bissen bekommt
+// sofort eine eigene große Zahl über dem Loch. Beim Endboss stehen die Punkte in der Meldung, dann schweigen die anderen kurz (sperre).
+const POP = { summe: 0, gelb: false, klein: 0, gross: 0, sperre: 0, seite: 1, n: 0 };
+function zahl(text, h, gelb, art, dx, dz) {
+  const p = amSchirm(h.x + dx * h.rShow, 0.5, h.z + dz * h.rShow), el = document.createElement('div'); el.className = 'pop ' + art; el.textContent = text; if (gelb) el.style.color = '#ffd23f';
+  el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; document.body.appendChild(el); setTimeout(() => el.remove(), 850);
 }
-function flash(text, immer) {
+function punkte(n, h, gelb, gross) {
+  POP.seite = -POP.seite;
+  if (gross && POP.gross <= 0 && POP.sperre <= 0) { zahl('+' + n, h, gelb, 'gross', POP.seite * 0.3, -0.15); POP.gross = 0.32; }
+  else { POP.summe += n; POP.gelb ||= gelb; }
+}
+function punkteZeigen(dt) {
+  POP.klein -= dt; POP.gross -= dt; POP.sperre -= dt;
+  if (POP.summe && POP.klein <= 0 && POP.sperre <= 0) { POP.n++; zahl('+' + POP.summe, player, POP.gelb, '', (POP.n % 2 ? 1 : -1) * 1.3, [-0.35, 0, 0.3][POP.n % 3]); POP.summe = 0; POP.gelb = false; POP.klein = 0.4; }
+}
+function flash(text, immer, dazu) {
   if (ende && !immer) return;   // im Finale bleibt „Zeit um!“ stehen
-  const m = $('msg'); m.textContent = text; m.style.opacity = 1; m.classList.remove('pop2'); void m.offsetWidth; m.classList.add('pop2');
-  clearTimeout(flash.t); flash.t = setTimeout(() => m.style.opacity = 0, 1500);
+  const m = $('msg'); m.textContent = text; if (dazu) m.append(Object.assign(document.createElement('small'), { textContent: dazu })); m.style.opacity = 1; m.classList.remove('pop2'); void m.offsetWidth; m.classList.add('pop2');
+  clearTimeout(flash.t); flash.t = setTimeout(() => m.style.opacity = 0, dazu ? 2100 : 1500);
 }
 const dot = h => `<span class="dot" style="background:${skinCss(h.skin)}"></span>`;
 function feed(a, b, dbl) {   // Kill-Meldung oben in der Mitte, höchstens 3 gleichzeitig
@@ -340,7 +429,7 @@ function feed(a, b, dbl) {   // Kill-Meldung oben in der Mitte, höchstens 3 gle
   const f = $('feed'); f.prepend(el); while (f.children.length > 3) f.lastChild.remove();
   setTimeout(() => el.classList.add('out'), 2800); setTimeout(() => el.remove(), 3300);
 }
-function showCombo(m) { const c = $('combo'); c.textContent = 'COMBO x' + m; c.classList.add('on'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
+function showCombo(m) { const c = $('combo'); c.firstChild.textContent = 'COMBO x' + m; c.classList.add('on'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
 const hideCombo = () => $('combo').classList.remove('on');
 const sndBtn = $('snd'), paintSnd = () => sndBtn.classList.toggle('off', !SND.on);
 sndBtn.onclick = () => { SND.init(); SND.toggle(); paintSnd(); };
@@ -354,7 +443,7 @@ function findLeader() {   // wer die Krone trägt: meiste Punkte (im Solo nieman
   return best;
 }
 function levelUp(st) {
-  flash(`Stufe ${st + 1}!`);
+  flash(`Stufe ${st + 1}!`, false, st + 1 < STAGES.length ? `Jetzt passen ${ENV.passt[st - 1]} rein` : 'Groß genug für den Endboss!');   // was ab jetzt hineinpasst
   const sb = $('sizeBox'); sb.classList.remove('up'); void sb.offsetWidth; sb.classList.add('up');
   SND.levelUp(); welle(skinColor(player.skin, 0)); puffRing(player, 12);
 }
@@ -368,24 +457,20 @@ function updateHud() {
   txt('score', String(player.score));
   txt('pct', Math.floor(eatenValue / TOTAL_VALUE * 100) + '%');
   txt('alive', holes.filter(h => !h.out).length + ' übrig');
-  let i = 0; while (player.rShow >= TIERS[i + 1][0]) i++;
-  txt('holeName', TIERS[i][1]);
-  // XP = gefressene Masse; jede Stufe braucht die Masse, bei der das Loch einen bestimmten Radius erreicht
-  let st = 0; while (st + 1 < STAGES.length && player.mass >= massFor(STAGES[st + 1])) st++;
-  if (st > shownStage && running && !ende && shownStage >= 0) levelUp(st);
-  shownStage = st;
+  const st = stufeVon(player.mass);
+  txt('holeName', LOCHNAMEN[st]);
   txt('stage', 'Stufe ' + (st + 1));
   if (st + 1 < STAGES.length) {
-    const a = massFor(STAGES[st]), b = massFor(STAGES[st + 1]);
+    const a = AB[st], b = AB[st + 1];
     breite('bar', clamp((player.mass - a) / (b - a), 0, 1));
     txt('xpTxt', `${Math.floor(player.mass - a)} / ${Math.ceil(b - a)} XP`);
   } else { breite('bar', 1); txt('xpTxt', 'MAX'); }
   const bg = skinCss(player.skin); if (alt.bg !== bg) $('bar').style.background = alt.bg = bg;
   const need = BOSS.need, ready = player.rShow >= need;
-  if (ready && running && !ende && !bossEaten && !bossReadyShown) { bossReadyShown = true; flash('Bereit für den Endboss!'); }
   $('bossBox').classList.toggle('ready', ready);
-  txt('bossTxt', bossEaten ? 'Endboss geschluckt!' : BOSS.sinking ? 'Endboss fällt!' : ready ? 'Endboss: jetzt schlucken!' : 'Endboss: ' + WORLD.boss);
-  breite('bossBar', bossEaten ? 1 : clamp(player.rShow / need, 0, 1));
+  const weg = eatenValue / TOTAL_VALUE;
+  txt('bossTxt', bossEaten ? Math.floor(weg * 100) + ' % geschluckt' : BOSS.sinking ? 'Endboss fällt!' : ready ? 'Endboss: jetzt schlucken!' : 'Endboss: ' + WORLD.boss);
+  breite('bossBar', bossEaten ? weg : clamp(player.rShow / need, 0, 1));
   leader = findLeader();
   const list = modeKey === 'battle' ? [...holes].sort((a, b) => (a.out - b.out) || (a.out ? a.place - b.place : b.score - a.score))
     : [...holes].sort((a, b) => b.score - a.score);
@@ -398,7 +483,7 @@ function hideLoading() { const l = $('loading'); if (l && !l.classList.contains(
 const karte = (html, breit) => { card.className = breit ? 'card breit' : 'card'; card.innerHTML = html; };
 function weltWechsel(w, ziel = 'menu') {   // Bild der neuen Welt zeigen und dann neu laden. Nach dem Laden steht dasselbe Bild da, der Wechsel wirkt wie aus einem Guss
   const l = document.createElement('div'); l.id = 'loading'; l.style.backgroundImage = `url(bilder/${w.id}.webp), url(bilder/${w.id}-klein.webp)`;
-  l.innerHTML = `<div class="lhole"></div><div class="ltitle">Lochfrass!</div><div id="loadTxt">Baue ${w.name} …</div>`; $('loading')?.remove(); document.body.append(l);
+  l.innerHTML = `<div class="lhole">${AUGEN}</div><div class="ltitle">Lochfrass!</div><div id="loadTxt">Baue ${w.name} …</div>`; $('loading')?.remove(); document.body.append(l);
   const bild = new Image(), los = () => { if (los.weg) return; los.weg = true; reloadTo(ziel); }; bild.onload = () => setTimeout(los, 60); bild.onerror = los; bild.src = `bilder/${w.id}.webp`; setTimeout(los, 1200);
 }
 // 1. Wer spielt?
@@ -486,11 +571,11 @@ function renderLooks() {
   const ts = totalStars(), pts = me.points, nextAv = AVATARS.find(a => a.pts > pts);
   const prevPts = nextAv ? (AVATARS[AVATARS.indexOf(nextAv) - 1]?.pts || 0) : 0;
   const btn = (l, ok, lockTxt) => `<button class="sk ${l.id === myLook().id ? 'on' : ''} ${ok ? '' : 'lock'}" data-look="${l.id}" ${ok ? '' : 'disabled'}>
-    <i style="background:${skinCss(l)}">${l.avatar ? `<em>${l.emoji}</em>` : ''}</i><small>${ok ? l.name : lockTxt}</small></button>`;
+    <i style="background:${skinCss(l)}">${l.avatar ? `<em>${l.emoji}</em>` : AUGEN}</i><small>${ok ? l.name : lockTxt}</small></button>`;
   karte(`
     <h1 class="h1s">Mein Loch</h1>
     <div class="sec"><span>Farben · mit Sternen</span><span class="tot">★ ${ts} / ${MAX_STARS}</span></div>
-    <div class="skins">${SKINS.map(s => btn(s, ts >= s.stars, 'ab ' + s.stars + '★')).join('')}</div>
+    <div class="skins">${SKINS.map(s => btn(s, lookOk(s), 'ab ' + s.stars + '★')).join('')}</div>
     <div class="sec"><span>Avatare · mit Punkten</span><span class="tot">🏆 ${fmt(pts)}</span></div>
     <div class="avs">${AVATARS.map(a => btn(a, pts >= a.pts, 'ab ' + fmt(a.pts))).join('')}</div>
     ${nextAv ? `<p class="small">Noch ${fmt(nextAv.pts - pts)} Punkte bis ${nextAv.emoji} ${nextAv.name}. Jede Runde bringt deine Punkte aufs Konto.</p>
@@ -503,7 +588,7 @@ function renderLooks() {
 // ================= Spielablauf =================
 let running = false, paused = false, gespielt = false, timeLeft = ROUND_TIME, eaten = 0, eatenValue = 0, hudT = 0, autopilot = false, lastSec = 99;
 const AP = { speed: 1, smart: 1 };   // Autopilot zum Testen; mit weniger Tempo/Klugheit spielt er wie ein Mensch
-let shakeT = 0, shakeA = 0, bossEaten = false, bossReadyShown = false, endT = 0, ende = false, leader = null, jamHintShown = false;
+let shakeT = 0, shakeA = 0, bossEaten = false, endT = 0, ende = false, leader = null;
 const T = { car: 0, house: 0, boss: 0 };   // wann zum ersten Mal ein Auto, ein Haus, der Endboss (für Tests)
 const camLook = new THREE.Vector3(player.x, 0, player.z);
 // Kamera (von Thomas mit den Reglern eingestellt): h = Höhe beim kleinen Loch, tilt = Neigung am Start (90° wäre genau von oben),
@@ -512,7 +597,8 @@ const camLook = new THREE.Vector3(player.x, 0, player.z);
 const CAM = { h: 25.5, tilt: 55, tiltBig: 45, tiltR: 2, grow: 0.35, fov: 46 };
 const CAM_TEST = new URLSearchParams(location.search).has('kamera');   // Testmodus mit Reglern: die Zeit läuft nicht ab
 const DEG = Math.PI / 180;
-const camZoom = r => Math.max(0.4, 1 + CAM.grow * (r - R0));   // 1 beim kleinen Loch, wird mit dem Radius größer
+// 1 beim kleinen Loch, wird mit dem Radius größer. Ab Radius 9 fährt die Kamera nur noch knapp halb so schnell zurück: Im Finale füllt das Loch sichtbar das Bild
+const camZoom = r => Math.max(0.4, 1 + CAM.grow * ((r < 9 ? r : 9 + (r - 9) * 0.4) - R0));
 const camTilt = r => { const k = clamp((r - R0) / Math.max(0.1, CAM.tiltR - R0), 0, 1);   // weich von tilt nach tiltBig
   return (CAM.tilt + (CAM.tiltBig - CAM.tilt) * k * k * (3 - 2 * k)) * DEG; };
 function kameraStart() { camLook.set(player.x, 0, player.z); camera.position.set(player.x, CAM.h * 1.25, player.z + CAM.h * 1.25 / Math.tan(CAM.tilt * DEG)); }
@@ -522,7 +608,8 @@ function startGame() {
   if (gespielt) neueRunde();
   gespielt = true; D = DIFFS[diffKey]; losGelassen();
   const n = modeKey === 'solo' ? 0 : D.bots;
-  bots = BOTS.slice(0, n).map(([name, c]) => { const b = makeHole(name, { cols: [c] }, false); spawn(b); return b; });
+  const v = [...D.verzug].sort(() => Math.random() - 0.5);   // wer heute der Stärkste ist, wechselt
+  bots = BOTS.slice(0, n).map(([name, c], i) => { const b = makeHole(name, { cols: [c] }, false); b.verzug = v[i]; b.rivale = D.voraus > 0 && v[i] === Math.min(...v); spawn(b); return b; });
   document.body.dataset.mode = modeKey; document.body.classList.add('spielt');
   hideLoading(); $('overlay').style.display = 'none'; running = true; paused = false; elapsed = 0;
   flash('Los!'); SND.los(); hinweis(!!me && me.rounds < 2);
@@ -531,10 +618,10 @@ const FINGER = matchMedia('(pointer: coarse)').matches; if (!FINGER) $('hinweis'
 const hinweis = an => $('hinweis').classList.toggle('an', an);   // zeigt neuen Spielern, wie man steuert, bis sie sich bewegen
 function neueRunde() {   // alles auf Anfang, ohne die Seite neu zu laden
   for (const h of holes.splice(1)) { lochWeg(h); h.tag.remove(); }
-  bots = []; Object.assign(player, FRISCH, { z: 4 }); player.grp.visible = true;
+  bots = []; Object.assign(player, FRISCH, startPlatz()); lochFrisch(player); player.grp.visible = true;
   weltAufbauen();
-  timeLeft = ROUND_TIME; ende = false; elapsed = eaten = eatenValue = endT = shakeT = shakeA = 0; lastSec = 99; shownStage = -1; leader = null;
-  bossEaten = bossReadyShown = jamHintShown = running = paused = gespielt = false; T.car = T.house = T.boss = 0;
+  timeLeft = ROUND_TIME; ende = false; elapsed = eaten = eatenValue = endT = shakeT = shakeA = 0; POP.summe = POP.sperre = 0; lastSec = 99; shownStage = -1; leader = null;
+  bossEaten = running = paused = gespielt = false; T.car = T.house = T.boss = 0;
   document.body.classList.remove('spielt'); hideCombo(); hinweis(false); kameraStart();
 }
 // Pause: per Knopf, mit Esc oder P und automatisch, wenn die App in den Hintergrund geht
@@ -554,45 +641,58 @@ function insMenue() { if (neueVersion) return frisch(); neueRunde(); renderStart
 $('pause').onclick = pause;
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 const shake = (t, a) => { shakeT = Math.max(shakeT, t); shakeA = Math.max(shakeA, a); };
-// Combo: schnell hintereinander fressen gibt mehr Punkte (die XP bleiben gleich, damit das Wachstum fair bleibt)
-const COMBO_TIME = 1.4, comboMult = n => n >= 30 ? 5 : n >= 20 ? 4 : n >= 12 ? 3 : n >= 5 ? 2 : 1;
+// Combo: schnell hintereinander fressen gibt mehr Punkte (die XP bleiben gleich, damit das Wachstum fair bleibt).
+// Was viel kleiner ist als das Loch, zählt nicht mit und verlängert nur ein bisschen die Zeit. Je höher die Combo, desto schneller muss der nächste Bissen kommen.
+const COMBO_TIME = [1.6, 1.6, 1.5, 1.35, 1.2, 1.05], comboMult = n => n >= 30 ? 5 : n >= 20 ? 4 : n >= 12 ? 3 : n >= 5 ? 2 : 1;
 const botLead = b => b.r > player.r ? D.lead : 1;   // größer als du? Dann wächst der Gegner langsamer
-const WORLD_GROW = ENV.grow ?? 1;   // Welten mit weiten Wegen (Felder, Krater) geben pro Ding etwas mehr Wachstum
+// Fahrplan: So viele Sekunden nach dem Start ist jede Stufe gedacht. Wer hinterherhinkt, wächst pro Bissen etwas mehr. So kommen auch Jüngere bis zum Endboss.
+// Die Gegner folgen demselben Plan, jeder mit seinem eigenen Rückstand (verzug in DIFFS). So bleiben sie in jeder Runde ungefähr gleich stark.
+// Einer von ihnen ist dein Rivale: Er will dir immer ein paar Sekunden voraus sein (voraus in DIFFS) und ist dadurch oft eine Stufe größer. Im Finale ziehst du an ihm vorbei.
+const FAHRPLAN = [0, 8, 17, 27, 38, 50, 63, 77, 91], FINALE = 82;
+const planZeit = m => { const st = stufeVon(m); return st + 1 === STAGES.length ? FAHRPLAN[st] : FAHRPLAN[st] + (FAHRPLAN[st + 1] - FAHRPLAN[st]) * (m - AB[st]) / (AB[st + 1] - AB[st]); };
+function aufholen(h) {
+  if (stufeVon(h.mass) + 1 === STAGES.length) return h.isPlayer ? 1 : 0.4;
+  if (h.isPlayer) return (1 + clamp((elapsed - planZeit(h.mass)) * 0.05, 0, 1)) * (h.mass < h.hoch ? 2 : 1);   // nach dem Geschlucktwerden geht es bis zur alten Größe doppelt so schnell
+  const rivale = h.rivale && elapsed < FINALE, soll = rivale ? Math.max(elapsed - h.verzug, planZeit(player.mass) + D.voraus) : elapsed - h.verzug;
+  return clamp(1 + (soll - planZeit(h.mass)) * (rivale ? 0.25 : 0.08), 0.25, rivale ? 5 : 2.5) * (rivale ? (h.r > player.r * 1.6 ? 0.3 : 1) : botLead(h));
+}
 function eat(h, o) {
-  h.mass += (h.isPlayer ? o.v : o.v * D.grow * botLead(h)) * WORLD_GROW;
-  h.cn++; h.ct = COMBO_TIME;
-  const m = comboMult(h.cn), pts = o.v * m;
-  h.score += pts; h.pulse = Math.min(1, h.pulse + (o.v >= 10 ? 0.7 : 0.3));
+  h.mass += o.v * aufholen(h);
+  const zeit = COMBO_TIME[comboMult(h.cn)]; if (o.s >= h.rShow * 0.12) { h.cn++; h.ct = zeit; } else if (h.cn) h.ct = Math.min(zeit, h.ct + 0.35);
+  const m = Math.min(comboMult(h.cn), h.isPlayer ? 5 : 2), pts = o.v * m;   // Gegner bekommen höchstens doppelte Punkte
+  h.score += pts; lochSchluckt(h, Math.min(1, o.s / h.rShow));
   if (!h.isPlayer) { h.cm = m; return; }
-  eaten++; eatenValue += o.v;
+  const vor = eatenValue / TOTAL_VALUE; eaten++; eatenValue += o.v; const nach = eatenValue / TOTAL_VALUE;
+  for (const [k, t] of [[0.25, 'Ein Viertel ist weg!'], [0.5, 'Die Hälfte ist weg!'], [0.75, 'Drei Viertel sind weg!'], [0.999, 'Alles leer gefressen!']]) if (vor < k && nach >= k && !o.boss) flash(t);
   if (o.v === 14 && !T.car) T.car = elapsed;
   if (o.fade && !T.house) T.house = elapsed;
   if (m > h.cm) { showCombo(m); SND.combo(m); }
   h.cm = m;
-  popup('+' + pts, h, o.boss || m > 1 ? '#ffd23f' : '#fff');
-  if (o.v < 25) SND.plop(o.v);
+  if (!o.boss) punkte(pts, h, m > 1, o.s >= h.rShow * 0.45 && pts >= 5);
+  if (o.v < 25) SND.plop(o.v, o.klang, m);
+  if (o.v >= 14 && o.s > h.rShow * 0.8) SND.ruelps();
 }
 function swallowHole(a, b) {   // großes Loch schluckt kleines Loch
   const dbl = elapsed - a.lastKill < 4, pts = 20 + Math.round(b.mass * 0.5) + (dbl ? 50 : 0);
-  a.mass += (b.mass * 0.5 + 20) * (a.isPlayer ? 1 : botLead(a)); a.score += pts; a.kills++; a.lastKill = elapsed; a.pulse = 1;
-  b.alive = false; b.grp.visible = false; b.by = a; b.cn = 0; b.cm = 1; b.ct = 0;
+  a.mass += (b.mass * 0.5 + 5) * (a.isPlayer ? 1 : botLead(a)); a.score += pts; a.kills++; a.lastKill = elapsed; lochBeisst(a, b.x - a.x, b.z - a.z, 1); lochSchluckt(a, 1);
+  b.alive = false; b.grp.visible = false; b.by = a; b.hoch = Math.max(b.hoch, b.mass); b.cn = 0; b.cm = 1; b.ct = 0;
   if (modeKey === 'battle') { b.out = true; b.place = holes.filter(h => !h.out).length + 1; } else b.dead = 3;
   feed(a, b, dbl);
-  if (a.isPlayer) { popup('+' + pts, a, '#ffd23f'); flash(dbl ? 'DOPPEL-KILL!' : b.name + ' geschluckt!'); SND.gulp(); shake(0.45, 0.18); }
-  if (b.isPlayer) { b.deaths = (b.deaths || 0) + 1; flash(a.name + ' hat dich geschluckt!'); SND.lose(); hideCombo(); if (modeKey === 'battle') endT = 1.8; }
+  if (a.isPlayer) { punkte(pts, a, true, true); flash(dbl ? 'DOPPEL-KILL!' : b.name + ' geschluckt!'); SND.gulp(); shake(0.45, 0.18); }
+  if (b.isPlayer) { b.deaths = (b.deaths || 0) + 1; b.schon = elapsed + 3 + D.schon; if (++a.satt > 1 || diffKey !== 'schwer') a.rivale = false;   // Schonzeit: Danach jagt dich erst mal niemand, und der Rivale ist satt
+    flash(a.name + ' hat dich geschluckt!'); SND.lose(); hideCombo(); if (modeKey === 'battle') endT = 1.8; }
   else if (modeKey === 'battle' && holes.every(h => h === player || h.out)) endT = 1.2;   // nur noch du übrig: gewonnen
 }
 
-// Physik meldet: etwas rutscht ins Loch, ist verschluckt, hängt schief fest, darf weiterfahren
+// Physik meldet: etwas rutscht ins Loch, ist verschluckt, darf weiterfahren
 const eatenNow = [];
 const PCB = {
   sink(o, h) {
-    const p = o.g.position;
+    const p = o.g.position; if (h.alive) lochBeisst(h, p.x - h.x, p.z - h.z, Math.min(1, o.s / h.rShow));
     if (o.v >= 10) puff(p.x, p.z, o.v >= 40 ? 8 : 5, Math.min(2.6, 0.45 + o.rad * 0.22), o.rad * 0.5);   // Staubwolke
     if (h.isPlayer && o.v >= 25 && running) { shake(0.35, 0.1 + Math.min(0.1, o.v / 2000)); SND.thud(Math.min(1, o.v / 300)); }
   },
   eat(o, h) { eatenNow.push([o, h]); },
-  jam() { if (!jamHintShown && running) { jamHintShown = true; flash('Verkantet! Hin und her wackeln'); } },
   resume: canResume,
 };
 
@@ -622,17 +722,19 @@ function update(dt) {
     if (!b.alive || ende) continue;
     b.think -= dt; if (b.think <= 0) { think(b, smart, hunt); b.think = rand(0.4, 0.7); }
     const dx = b.tx - b.x, dz = b.tz - b.z, l = Math.hypot(dx, dz);
-    if (l > 0.12) moveHole(b, dx / l, dz / l, dt, botSpeed);
+    if (l > 0.12) moveHole(b, dx / l, dz / l, dt, b.schlapp > 0 ? botSpeed * 0.6 : botSpeed);
   }
   for (const h of holes) {
-    if (!h.alive) { if (!h.out && (h.dead -= dt) <= 0) { spawn(h); if (h.isPlayer) flash('Weiter geht\'s!'); } continue; }
+    if (!h.alive) { if (!h.out && (h.dead -= dt) <= 0) { spawn(h); if (h.isPlayer) { flash('Weiter geht\'s!', false, h.stufe ? (zurueck(h) > 1 ? 'Zwei Stufen kleiner' : 'Eine Stufe kleiner') : ''); SND.plopp(); } } continue; }
     h.speed = dt > 0 ? Math.min(30, Math.hypot(h.x - h.px, h.z - h.pz) / dt) : 0; h.px = h.x; h.pz = h.z;
-    h.grace -= dt; h.r = radiusFor(h.mass);
+    h.grace -= dt; h.schlapp -= dt; h.r = radiusFor(h.mass);
     h.rShow += (h.r - h.rShow) * Math.min(1, dt * 4);
+    const st = stufeVon(h.mass); if (st !== h.stufe) { if (st > h.stufe) lochWaechst(h); h.stufe = st; }
+    if ((h.guckT = (h.guckT || 0) - dt) <= 0) { h.guckT = 0.12; umschauen(h); }
     if (h.ct > 0 && (h.ct -= dt) <= 0) { h.cn = 0; h.cm = 1; if (h.isPlayer) hideCombo(); }   // Combo abgerissen
   }
   for (const a of holes) for (const b of holes) {   // großes Loch frisst kleines Loch
-    if (ende || a === b || !a.alive || !b.alive || b.grace > 0 || a.rShow < b.rShow * 1.25) continue;
+    if (ende || a === b || !a.alive || !b.alive || b.grace > 0 || a.rShow < b.rShow * SCHLUCKT) continue;
     if (Math.hypot(a.x - b.x, a.z - b.z) < a.rShow - b.rShow * 0.3) swallowHole(a, b);
   }
   leben(dt);
@@ -643,7 +745,11 @@ function update(dt) {
     eatenNow.length = 0;
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].gone) objects.splice(i, 1);
   }
+  const st = stufeVon(player.mass);
+  if (st !== shownStage) { if (st > shownStage && shownStage >= 0 && !ende) levelUp(st); shownStage = st; }
 }
+MELDEN.schreck = (p, h) => { if (h.isPlayer && running) SND.quiek(); };
+MELDEN.hupe = p => { if (running && Math.hypot(p.x - player.x, p.z - player.z) < player.rShow + 16) SND.hupe(); };
 // Hinter der Ergebniskarte geht das Leben weiter: Wer jetzt noch ins Loch läuft, bringt keine Punkte mehr
 function nachspiel(dt) {
   leben(dt); PH.step(dt, holes, objects, PCB); eatenNow.length = 0;
@@ -651,8 +757,8 @@ function nachspiel(dt) {
 }
 // Leute laufen, Fahrzeuge fahren, Karussells drehen sich (im Menü auch schon im Hintergrund)
 function leben(dt) {
-  verkehrsZeit(dt);
-  for (const o of movers) { if (o.ph !== 0 || o.gone) continue; if (o.walk) walkStep(o, dt); else if (o.drive) driveCar(o, movers, dt); else if (o.scoot) scooterStep(o, movers, dt); }
+  verkehrsZeit(dt); const gefahr = gespielt ? holes : [];   // vor dem ersten Spiel ist noch kein Loch zu sehen
+  for (const o of movers) { if (o.ph !== 0 || o.gone) continue; if (o.walk) walkStep(o, dt, gefahr); else if (o.drive) driveCar(o, movers, dt, gefahr); else if (o.scoot) scooterStep(o, movers, dt); }
   for (const o of dreher) if (o.ph === 0 && !o.gone) o.ang = (o.ang + o.turn * dt) % 6.28319;
 }
 
@@ -678,7 +784,7 @@ function bossUpdate(dt) {
   if (p.y < -(B.h + 2)) {
     B.gone = true; scene.remove(B.g); bossEaten = true; player.lock = 0; T.boss = elapsed;
     const i = objects.indexOf(B); if (i >= 0) objects.splice(i, 1);
-    eat(player, B); flash('ENDBOSS GESCHLUCKT!', true); puffRing(player, 18); shake(0.7, 0.3); SND.thud(1);
+    const vor = player.score; eat(player, B); flash('ENDBOSS GESCHLUCKT!', true, '+' + fmt(player.score - vor) + ' Punkte'); POP.sperre = 1.6; puffRing(player, 18); shake(0.7, 0.3); SND.thud(1);
   }
 }
 
@@ -692,8 +798,18 @@ for (const o of [...faders, BOSS]) { const quer = Math.abs(Math.sin(o.g.rotation
 const HAEUSER = [...new Set(faders.map(o => o.link || [o]))];   // alle Stockwerke eines Hauses gehören zusammen
 const faellt = o => { if (o.gone || o.ph !== 1 || !o.body) return false; if (o.sunk) return true; const v = o.body.linvel(); return v.x * v.x + v.y * v.y + v.z * v.z > 0.36; };   // schneller als 0,6 m/s
 // Rundherum zählt ein Streifen von gut zwei Metern mit, damit du auch siehst, was neben dem Loch liegt.
-const verdeckt = (o, H, Dz) => { const p = o.g.position, r = player.rShow, v = r * 0.5, nah = p.z - o.bz - player.z - v;   // v: so weit vor der Lochmitte liegt der Punkt, den du sehen sollst
-  return p.z + o.bz > player.z - r * 0.7 - 1.2 && nah < Dz && Math.abs(p.x - player.x) < o.bx + r + 2.2 && o.h > H * Math.max(0, nah) / (Dz - v); };
+const verdeckt = (o, H, Dz) => { const p = o.g.position, r = player.rShow, v = r * 0.5, nah = p.z - o.bz - player.z - v, x = player.x + (camera.position.x - player.x) * clamp((p.z - player.z) / Dz, 0, 1);   // v: so weit vor der Lochmitte liegt der Punkt, den du sehen sollst, x: Blicklinie neben dem Haus
+  return p.z + o.bz > player.z - r * 0.7 - 1.2 && nah < Dz && Math.abs(p.x - x) < o.bx + r + 2.2 && o.h > H * Math.max(0, nah) / (Dz - v); };
+
+// Zu groß fürs Loch: Das Ding neigt sich um w (Richtung und Stärke) und dreht sich dabei um die Kante, die vom Loch weg zeigt. Nur im Bild, an seinem Platz ändert sich nichts.
+const _wq = new THREE.Quaternion(), _wa = new THREE.Vector3(), _wp = new THREE.Vector3(), _wd = new THREE.Vector3(), _q0 = new THREE.Quaternion(), _p0 = new THREE.Vector3();
+function wackelt(k, w) {
+  const n = Math.hypot(w.x, w.z); if (n < 1e-5) return;
+  const teile = Array.isArray(k) ? k : [k], fuss = teile[0]; _wq.setFromAxisAngle(_wa.set(w.z / n, 0, -w.x / n), n);
+  const rad = fuss.rad * 0.6; _wd.set(fuss.g.position.x - w.x / n * rad, 0, fuss.g.position.z - w.z / n * rad);
+  for (const o of teile) { if (o.gone || o.ph !== 0) continue; const g = o.g; _p0.copy(g.position); _q0.copy(g.quaternion);
+    g.position.copy(_wp.copy(_p0).sub(_wd).applyQuaternion(_wq).add(_wd)); g.quaternion.premultiply(_wq); sync(o); g.position.copy(_p0); g.quaternion.copy(_q0); }
+}
 
 function updateVisuals(dt, now) {
   for (const h of holes) lochZeigen(h, dt, now);
@@ -702,14 +818,19 @@ function updateVisuals(dt, now) {
   if (camera.fov !== CAM.fov) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
   const r = player.rShow, tilt = camTilt(r), camY = CAM.h * camZoom(r), camB = camY / Math.tan(tilt), camD = Math.hypot(camY, camB);
   scene.fog.near = 40 + camD * 1.6; scene.fog.far = scene.fog.near + 250;
+  // Am Kartenrand gibt es nur Wiese zu sehen: Dort bleibt die Kamera ein Stück zurück, das Loch rückt dafür aus der Bildmitte
+  const fh = camera.fov / 2 * DEG, breit = Math.tan(fh) * camD * camera.aspect, unten = camB - camY / Math.tan(tilt + fh), oben = camY / Math.tan(Math.max(0.12, tilt - fh)) - camB, E = MAP + 4;
+  const mx = Math.max(0, E - breit * 0.8), zx = player.x + clamp(clamp(player.x, -mx, mx) - player.x, -breit * 0.4, breit * 0.4);
+  const zz = player.z + clamp(Math.min(Math.max(player.z, Math.min(0, oben * 0.5 - E)), Math.max(0, E - unten * 0.8)) - player.z, -unten * 0.42, oben * 0.26);
   const k3 = Math.min(1, dt * 3), k5 = Math.min(1, dt * 5), c = camera.position;
-  c.x += (player.x - c.x) * k3; c.y += (camY - c.y) * k3; c.z += (player.z + camB - c.z) * k3;
-  camLook.x += (player.x - camLook.x) * k5; camLook.y += (0 - camLook.y) * k5; camLook.z += (player.z - 0.5 - camLook.z) * k5;
+  c.x += (zx - c.x) * k3; c.y += (camY - c.y) * k3; c.z += (zz + camB - c.z) * k3;
+  camLook.x += (zx - camLook.x) * k5; camLook.y += (0 - camLook.y) * k5; camLook.z += (zz - 0.5 - camLook.z) * k5;
   camera.lookAt(camLook);
   if (shakeT > 0) { shakeT -= dt; const a = shakeA * Math.min(1, shakeT / 0.25) * camD / 16.7;
     c.x += (Math.random() - 0.5) * a; c.y += (Math.random() - 0.5) * a; if (shakeT <= 0) shakeA = 0; }
   camera.updateMatrixWorld();
   updateEffekte(dt, player);
+  if (running) { punkteZeigen(dt); if (player.cm > 1 && player.ct > 0) $('combo').lastChild.firstChild.style.transform = `scaleX(${(player.ct / COMBO_TIME[player.cm]).toFixed(2)})`; }
   if (BOSS.anim && !BOSS.gone) BOSS.anim(dt, now / 1000);   // z. B. Windmühlenflügel, Leuchtturm-Licht
   U.uSink.value = 1 / (r * TIEF);
 
@@ -726,6 +847,7 @@ function updateVisuals(dt, now) {
   }
   for (const o of PH.beruhigt) if (!o.gone) sync(o);
   PH.beruhigt.length = 0;
+  for (const [k, w] of PH.wackler) wackelt(k, w);
 
   // Häuser zwischen Kamera und Loch durchsichtig machen, immer das ganze Haus
   const H = c.y, Dz = Math.max(1, c.z - player.z), k8 = Math.min(1, dt * 8);
@@ -733,8 +855,9 @@ function updateVisuals(dt, now) {
     let weg = gespielt && haus.some(o => !o.gone && verdeckt(o, H, Dz));
     if (weg && haus.some(faellt)) haus.sturz = 0.6; else if (haus.sturz > 0) haus.sturz -= dt;   // kippt oder sinkt es gerade, willst du es sehen
     if (haus.sturz > 0) weg = false;
+    const unten = weg && haus.find(o => !o.gone);   // vom Haus bleibt ein Hauch Erdgeschoss, der Rest macht die Sicht ganz frei
     for (const o of haus) {
-      const ziel = weg ? 0.28 : 1; if (o.gone || o.fk === ziel) continue;
+      const ziel = !weg ? 1 : o === unten ? 0.28 : 0.06; if (o.gone || o.fk === ziel) continue;
       o.fk += (ziel - o.fk) * k8; if (Math.abs(o.fk - ziel) < 0.02) o.fk = ziel; sync(o);
     }
   }
@@ -744,7 +867,7 @@ function updateVisuals(dt, now) {
   }
 
   // Krone über dem Loch mit den meisten Punkten
-  const cr = $('crown'), kr = running && leader && leader.alive ? amSchirm(leader.x, 0.5, leader.z - leader.rShow) : null;
+  const cr = $('crown'), kr = running && leader && leader.alive ? amSchirm(leader.x, 0.5, leader.z - leader.rShow * 1.4) : null;
   zeige(cr, kr && kr.da); if (kr && kr.da) stelle(cr, kr.x, kr.y - (leader.isPlayer ? 2 : 22));
   // Pfeil zum Endboss, sobald du groß genug bist und er nicht im Bild ist
   const arrow = $('arrow'); let weit = false;
@@ -757,10 +880,10 @@ function updateVisuals(dt, now) {
   }
   zeige(arrow, weit);
   for (const b of bots) {
-    const p = b.alive ? amSchirm(b.x, 0.5, b.z - b.rShow) : null; zeige(b.tag, p && p.da); if (!p || !p.da) continue;
+    const p = b.alive ? amSchirm(b.x, 0.5, b.z - b.rShow * 1.4) : null; zeige(b.tag, p && p.da); if (!p || !p.da) continue;
     stelle(b.tag, p.x, p.y);
     // grün = Beute (du kannst es schlucken), rot = Gefahr (es kann dich schlucken)
-    const rel = !player.alive ? '' : r >= b.rShow * 1.25 ? 'prey' : b.rShow >= r * 1.25 ? 'danger' : '';
+    const rel = !player.alive ? '' : r >= b.rShow * SCHLUCKT ? 'prey' : b.rShow >= r * SCHLUCKT ? 'danger' : '';
     if (rel !== b.rel) { b.rel = rel; b.tag.className = 'tag ' + rel; }
   }
   Object.assign(view, { tilt, y: camY, back: camB, x: player.x, z: player.z });
@@ -769,7 +892,28 @@ function updateVisuals(dt, now) {
 function podium(ranked, sub) {   // Siegerpodest: Platz 2 links, 1 in der Mitte, 3 rechts
   return `<div class="podium">${[1, 0, 2].filter(i => ranked[i]).map(i => { const h = ranked[i];
     return `<div class="pod p${i + 1} ${h.isPlayer ? 'me' : ''}">${i === 0 ? `<div class="pcrown">${CROWN}</div>` : ''}
-      <i style="background:${skinCss(h.skin)}">${h.skin.avatar ? `<em>${h.skin.emoji}</em>` : ''}</i><b>${h.isPlayer && me ? esc(me.name) : h.name}</b><small>${sub(h)}</small><div class="step">${i + 1}</div></div>`; }).join('')}</div>`;
+      <i style="background:${skinCss(h.skin)}">${h.skin.avatar ? `<em>${h.skin.emoji}</em>` : AUGEN}</i><b>${h.isPlayer && me ? esc(me.name) : h.name}</b><small>${sub(h)}</small><div class="step">${i + 1}</div></div>`; }).join('')}</div>`;
+}
+// Was winkt als Nächstes? Links der nächste Stern (oder die nächste Aufgabe), rechts das nächste Aussehen, beides mit Balken
+function ziele(stars, pct, place) {
+  const hat = starsOf(modeKey, diffKey), n = Math.max(hat, stars), Z = [], balken = (text, k) => Z.push(`<div class="ziel"><span>${text}</span><div class="prog"><i style="width:${(clamp(k, 0.02, 1) * 100).toFixed(0)}%"></i></div></div>`);
+  if (n < 3) {
+    const st = `${n + 1}. Stern`;
+    if (modeKey === 'klassik') { const thr = starScores()[n]; balken(`Noch <b>${fmt(thr - player.score)}</b> Punkte bis zum ${st}`, player.score / thr); }
+    else if (modeKey === 'solo') balken(`Noch <b>${Math.max(1, Math.ceil((SOLO_STARS[n] - pct) * 100))} %</b> bis zum ${st}`, pct / SOLO_STARS[n]);
+    else balken(n === 0 ? 'Werde Zweiter für den 1. Stern' : n === 1 ? 'Gewinne für den 2. Stern' : 'Gewinne mit 2 Kills für den 3. Stern', n === 2 ? player.kills / 3 + (place === 1 ? 0.33 : 0) : (holes.length - place) / (holes.length - 1) * 0.9);
+  } else {
+    const ds = Object.keys(DIFFS), d = modeKey === 'solo' ? null : ds.slice(ds.indexOf(diffKey) + 1).find(k => starsOf(modeKey, k) < 3);
+    const w = d ? null : WORLDS.filter(q => q.id !== worldId && worldStars(q.id) < MAX_WORLD).sort((a, b) => worldStars(b.id) - worldStars(a.id))[0];
+    if (d) balken(`Alle 3 Sterne! Weiter auf <b>${DIFFS[d].label}</b>`, starsOf(modeKey, d) / 3);
+    else if (w) balken(`Alle 3 Sterne! Weiter: <b>${w.name}</b> (${worldStars(w.id)} von ${MAX_WORLD})`, worldStars(w.id) / MAX_WORLD);
+  }
+  const s = SKINS.find(l => !lookOk(l)), a = AVATARS.find(l => !lookOk(l)), ts = totalStars();
+  const vs = s ? Math.max(...SKINS.filter(l => l.stars < s.stars).map(l => l.stars)) : 0, va = a ? Math.max(0, ...AVATARS.filter(l => l.pts < a.pts).map(l => l.pts)) : 0;
+  const ks = s ? (ts - vs) / (s.stars - vs) : -1, ka = a ? (me.points - va) / (a.pts - va) : -1;   // das, was näher ist
+  if (a && ka >= ks) balken(`Noch <b>${fmt(a.pts - me.points)}</b> Punkte bis ${a.emoji} ${a.name}`, ka);
+  else if (s) balken(`Noch <b>${s.stars - ts}</b> ${s.stars - ts === 1 ? 'Stern' : 'Sterne'} bis zur Farbe ${s.name}`, ks);
+  return Z.length ? `<div class="ziele">${Z.join('')}</div>` : '';
 }
 function endRound() {
   if (!running) return;
@@ -783,14 +927,13 @@ function endRound() {
   else if (battle) { stars = place === 1 ? (player.kills >= 2 ? 3 : 2) : place === 2 ? 1 : 0; rule = '★ Top 2 · ★★ Sieg · ★★★ Sieg mit 2 Kills'; }
   else { const thr = starScores(); stars = thr.filter(s => player.score >= s).length; rule = 'Sterne ab ' + thr.map(fmt).join(' / ') + ' Punkten'; }
   // Ergebnis im Profil speichern: Sterne, Bestwert, Punkte aufs Konto, neu Freigeschaltetes
-  let best = 0, unlocked = [];
+  let best = 0, frueher = 0, unlocked = [];
   if (me) {
-    const before = totalStars(), ptsBefore = me.points, key = sKey(modeKey, diffKey);
+    const vorher = LOOKS.filter(l => lookOk(l)), key = sKey(modeKey, diffKey);
     if (stars > (me.stars[key] || 0)) me.stars[key] = stars;
-    best = Math.max(solo ? Math.floor(pct * 100) : player.score, me.best[key] || 0); me.best[key] = best;
+    best = Math.max(solo ? Math.floor(pct * 100) : player.score, me.best[key] || 0); me.best[key] = best; frueher = me.bestAlt[key];
     me.points += player.score; me.rounds++;
-    const after = totalStars();
-    unlocked = [...SKINS.filter(s => s.stars > before && s.stars <= after), ...AVATARS.filter(a => a.pts > ptsBefore && a.pts <= me.points)];
+    unlocked = LOOKS.filter(l => lookOk(l) && !vorher.includes(l));
     saveMe();
   }
   const title = battle ? (place === 1 ? 'Gewonnen!' : player.out ? 'Ausgeschieden!' : 'Zeit um!') : 'Zeit um!';
@@ -806,11 +949,13 @@ function endRound() {
       ${battle && player.out ? `<br>${player.by.name} hat dich geschluckt` : ''}</p>
     ${me ? `<p class="konto">+${fmt(player.score)} aufs Konto von ${esc(me.name)}<br>jetzt 🏆 ${fmt(me.points)}</p>` : ''}
     ${unlocked.length ? `<div class="unlock">Neu freigeschaltet: ${unlocked.map(l => `<span class="ganz">${l.emoji ? l.emoji + ' ' : ''}${l.name}</span>`).join(', ')}!<br><small>Aussuchen unter „Mein Loch“</small></div>` : ''}
-    <p class="small">Bestwert ${solo ? best + '%' : fmt(best)}<br>${rule}</p></div></div>
+    <p class="small">Bestwert ${solo ? best + '%' : fmt(best)}${frueher ? ` · nach alten Regeln ${solo ? frueher + '%' : fmt(frueher)}` : ''}<br>${rule}</p></div></div>
+    ${me ? ziele(stars, pct, place) : ''}
     <div class="btns"><button class="go" id="again">Nochmal</button><button class="go alt" id="menu">Menü</button></div>`, true);
   $('again').onclick = startGame;
   $('menu').onclick = insMenue;
   $('overlay').style.display = 'flex';
+  if (place === 1 && !solo || stars > 1) player.froh = 6;   // freut sich hinter der Karte mit
   SND.jingle(stars); for (let i = 0; i < stars; i++) setTimeout(() => { if (!running) SND.stern(i); }, 750 + i * 300);
   if ((!solo && place === 1) || stars === 3 || unlocked.length) konfetti();
 }
@@ -866,33 +1011,35 @@ addEventListener('resize', resize);
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); reloadTo('menu'); });
 
 // Test-Helfer: __lf.mode('solo') wählt den Modus, __lf.sim(120, true) spielt eine Runde im Schnelldurchlauf mit Autopilot
-window.__lf = { CAM, scene, player, holes, objects, ALLE, START: new Map(START.map(s => [s.o, s.p])), TOTAL, TOTAL_VALUE, WELT, STAT, blocks, U, camera, renderer, starScores, PH, BOSS, startGame, neueRunde, pause, weiter, aufloesung,
+window.__lf = { CAM, SND, startPlatz, scene, player, holes, objects, ALLE, START: new Map(START.map(s => [s.o, s.p])), TOTAL, TOTAL_VALUE, WELT, STAT, blocks, U, camera, renderer, starScores, PH, BOSS, startGame, neueRunde, pause, weiter, aufloesung,
   get running() { return running; }, get elapsed() { return elapsed; },
-  setGrowth: (g, e = GROWTH_EXP) => { GROWTH = g; GROWTH_EXP = e; },
+  xp(l) { if (l) stufenXp(l); return AB; },   // XP je Stufe ausprobieren
   mode(m, d = diffKey) { modeKey = m; diffKey = d; D = DIFFS[d]; },
   ap(speed = 1, smart = 1) { AP.speed = speed; AP.smart = smart; },
   auto(on = true) { autopilot = on; if (!running) startGame(); },   // Autopilot in Echtzeit (zum Zuschauen)
   look(id) { setLook(player, lookById(id)); },
+  bild(dt, uhr) { updateVisuals(dt, uhr); },   // ein Bild weiterrechnen (für Zeitlupen, solange Pause ist)
+  waechst: lochWaechst, zeichnen() { zeichne(view, 0); },
   view(x, z, R) {   // Kamera sofort an eine Stelle setzen (für Vergleichsbilder)
     gespielt = true; Object.assign(player, { x, z, r: R, rShow: R, mass: massFor(R) });
     const y = CAM.h * camZoom(R); camera.position.set(x, y, z + y / Math.tan(camTilt(R))); camLook.set(x, 0, z - 0.5);
   },
   sim(sec, auto = false) {
     autopilot = auto; if (!running) startGame();
-    const reach = {}, t0 = performance.now();   // wann welche Stufe erreicht wurde (Sekunden)
+    const reach = [], t0 = performance.now();   // wann welche Stufe erreicht wurde (Sekunden)
     for (let t = 0; t < sec && running; t += 1 / 30) {
       update(1 / 30);
-      for (let s = 1; s < STAGES.length; s++) if (!reach[s] && player.mass >= massFor(STAGES[s])) reach[s] = Math.round(elapsed);
+      for (let s = stufeVon(player.mass); s > 0 && !reach[s]; s--) reach[s] = +elapsed.toFixed(1);
     }
     autopilot = false;
     return { t: Math.round(elapsed), ms: Math.round(performance.now() - t0), score: player.score, pct: Math.round(eatenValue / TOTAL_VALUE * 100), r: player.r.toFixed(2),
       kills: player.kills, deaths: player.deaths || 0, firstCar: Math.round(T.car), firstHouse: Math.round(T.house), boss: Math.round(T.boss),
-      stages: Object.entries(reach).map(([s, t]) => STAGE_NAMES[s] + ' ' + t).join(', '),
+      stufen: reach.slice(1),
       bots: bots.map(b => b.name + ':' + b.score + (b.out ? ' raus' : '')), active: PH.activeCount(), stars: starScores(), total: TOTAL_VALUE };
   } };
 
 // Kamera-Regler zum Ausprobieren: das Spiel mit ?kamera hinter der Adresse öffnen
 if (CAM_TEST) import('./kamera.js').then(m => m.regler({ CAM,
-  stages: STAGES.map((r, i) => [r, STAGE_NAMES[i]]),
+  stages: STAGES.map((r, i) => [r, 'Stufe ' + (i + 1)]),
   size: () => player.rShow,
   setSize(r) { player.mass = massFor(r); if (!running) player.r = player.rShow = r; } }));

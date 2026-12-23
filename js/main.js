@@ -241,11 +241,14 @@ addEventListener('pointermove', e => {
   drag.cx = e.clientX; drag.cy = e.clientY;
   let dx = drag.cx - drag.sx, dy = drag.cy - drag.sy; const l = Math.hypot(dx, dy);
   if (l > 52) { dx *= 52 / l; dy *= 52 / l; }
-  if (l > 90) { drag.sx = drag.cx - (drag.cx - drag.sx) * 90 / l; drag.sy = drag.cy - (drag.cy - drag.sy) * 90 / l; joy.style.left = drag.sx + 'px'; joy.style.top = drag.sy + 'px'; }   // Kreis kommt mit: Umkehren geht sofort
+  if (l > 65) { drag.sx = drag.cx - (drag.cx - drag.sx) * 65 / l; drag.sy = drag.cy - (drag.cy - drag.sy) * 65 / l; joy.style.left = drag.sx + 'px'; joy.style.top = drag.sy + 'px'; }   // Der Finger zieht den Kreis am Rand mit: Umkehren geht sofort
   knob.style.transform = `translate(${dx}px,${dy}px)`;
 });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (e.pointerId === drag.id) losGelassen(); });
 for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, e => { if (!e.touches.length) losGelassen(); }, { passive: true });   // falls das Loslassen verloren ging
+
+// Liegt schon ein Finger auf dem Bildschirm, macht der Browser aus dem Tippen mit einem zweiten keinen Klick. Das holen wir nach, damit Pause auch beim Lenken geht.
+addEventListener('pointerup', e => { const b = !e.isPrimary && e.target.closest?.('button'); if (b && b.contains(document.elementFromPoint(e.clientX, e.clientY))) b.click(); });
 
 function moveHole(h, ix, iz, dt, f = 1) {
   const l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; }
@@ -323,7 +326,8 @@ function popup(text, h, color = '#fff') {
   el.style.left = (p.x + 1) / 2 * innerWidth + 'px'; el.style.top = (1 - p.y) / 2 * innerHeight + 'px';
   document.body.appendChild(el); pops++; setTimeout(() => { el.remove(); pops--; }, 800);
 }
-function flash(text) {
+function flash(text, immer) {
+  if (ende && !immer) return;   // im Finale bleibt „Zeit um!“ stehen
   const m = $('msg'); m.textContent = text; m.style.opacity = 1; m.classList.remove('pop2'); void m.offsetWidth; m.classList.add('pop2');
   clearTimeout(flash.t); flash.t = setTimeout(() => m.style.opacity = 0, 1500);
 }
@@ -368,7 +372,7 @@ function updateHud() {
   txt('holeName', TIERS[i][1]);
   // XP = gefressene Masse; jede Stufe braucht die Masse, bei der das Loch einen bestimmten Radius erreicht
   let st = 0; while (st + 1 < STAGES.length && player.mass >= massFor(STAGES[st + 1])) st++;
-  if (st > shownStage && running && shownStage >= 0) levelUp(st);
+  if (st > shownStage && running && !ende && shownStage >= 0) levelUp(st);
   shownStage = st;
   txt('stage', 'Stufe ' + (st + 1));
   if (st + 1 < STAGES.length) {
@@ -378,7 +382,7 @@ function updateHud() {
   } else { breite('bar', 1); txt('xpTxt', 'MAX'); }
   const bg = skinCss(player.skin); if (alt.bg !== bg) $('bar').style.background = alt.bg = bg;
   const need = BOSS.need, ready = player.rShow >= need;
-  if (ready && running && !bossEaten && !bossReadyShown) { bossReadyShown = true; flash('Bereit für den Endboss!'); }
+  if (ready && running && !ende && !bossEaten && !bossReadyShown) { bossReadyShown = true; flash('Bereit für den Endboss!'); }
   $('bossBox').classList.toggle('ready', ready);
   txt('bossTxt', bossEaten ? 'Endboss geschluckt!' : BOSS.sinking ? 'Endboss fällt!' : ready ? 'Endboss: jetzt schlucken!' : 'Endboss: ' + WORLD.boss);
   breite('bossBar', bossEaten ? 1 : clamp(player.rShow / need, 0, 1));
@@ -392,10 +396,10 @@ function updateHud() {
 // ================= Menüs =================
 function hideLoading() { const l = $('loading'); if (l && !l.classList.contains('weg')) { l.classList.add('weg'); setTimeout(() => l.remove(), 500); } }   // Ladebild blendet weich aus
 const karte = (html, breit) => { card.className = breit ? 'card breit' : 'card'; card.innerHTML = html; };
-function weltWechsel(w) {   // Bild der neuen Welt zeigen und dann neu laden. Nach dem Laden steht dasselbe Bild da, der Wechsel wirkt wie aus einem Guss
+function weltWechsel(w, ziel = 'menu') {   // Bild der neuen Welt zeigen und dann neu laden. Nach dem Laden steht dasselbe Bild da, der Wechsel wirkt wie aus einem Guss
   const l = document.createElement('div'); l.id = 'loading'; l.style.backgroundImage = `url(bilder/${w.id}.webp), url(bilder/${w.id}-klein.webp)`;
   l.innerHTML = `<div class="lhole"></div><div class="ltitle">Lochfrass!</div><div id="loadTxt">Baue ${w.name} …</div>`; $('loading')?.remove(); document.body.append(l);
-  const bild = new Image(), los = () => { if (los.weg) return; los.weg = true; reloadTo('menu'); }; bild.onload = () => setTimeout(los, 60); bild.onerror = los; bild.src = `bilder/${w.id}.webp`; setTimeout(los, 1200);
+  const bild = new Image(), los = () => { if (los.weg) return; los.weg = true; reloadTo(ziel); }; bild.onload = () => setTimeout(los, 60); bild.onerror = los; bild.src = `bilder/${w.id}.webp`; setTimeout(los, 1200);
 }
 // 1. Wer spielt?
 function renderWho(edit = false) {
@@ -546,7 +550,7 @@ function pause() {
   $('overlay').style.display = 'flex';
 }
 function weiter() { if (!paused) return; paused = false; $('overlay').style.display = 'none'; }
-function insMenue() { neueRunde(); renderStart(); }
+function insMenue() { if (neueVersion) return frisch(); neueRunde(); renderStart(); }
 $('pause').onclick = pause;
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 const shake = (t, a) => { shakeT = Math.max(shakeT, t); shakeA = Math.max(shakeA, a); };
@@ -595,7 +599,7 @@ const PCB = {
 function update(dt) {
   if (!CAM_TEST && !ende) timeLeft -= dt;
   elapsed += dt;
-  if (timeLeft <= 0 && !ende && !(endT > 0)) { ende = true; endT = 1.7; timeLeft = 0; losGelassen(); flash('Zeit um!'); SND.gong(); }   // Finale: Die Löcher stehen still, was schon fällt, zählt noch
+  if (timeLeft <= 0 && !ende && !(endT > 0)) { ende = true; endT = 1.7; timeLeft = 0; losGelassen(); flash('Zeit um!', true); SND.gong(); }   // Finale: Die Löcher stehen still, was schon fällt, zählt noch
   if (endT > 0 && (endT -= dt) <= 0) { if (BOSS.sinking && !BOSS.gone && player.alive) endT = 0.1; else return endRound(); }   // der Endboss darf noch ganz verschwinden
   const sec = Math.ceil(timeLeft);
   if (sec !== lastSec) { lastSec = sec; if (sec <= 10 && sec > 0) SND.tick(sec <= 3); }   // Countdown in den letzten 10 Sekunden
@@ -674,7 +678,7 @@ function bossUpdate(dt) {
   if (p.y < -(B.h + 2)) {
     B.gone = true; scene.remove(B.g); bossEaten = true; player.lock = 0; T.boss = elapsed;
     const i = objects.indexOf(B); if (i >= 0) objects.splice(i, 1);
-    eat(player, B); flash('ENDBOSS GESCHLUCKT!'); puffRing(player, 18); shake(0.7, 0.3); SND.thud(1);
+    eat(player, B); flash('ENDBOSS GESCHLUCKT!', true); puffRing(player, 18); shake(0.7, 0.3); SND.thud(1);
   }
 }
 
@@ -798,7 +802,7 @@ function endRound() {
       ${solo ? '' : `<br>${Math.floor(pct * 100)}% ${WORLD.gen} geschluckt`}${bossEaten ? '<br><b>Endboss besiegt!</b>' : ''}
       ${battle && player.out ? `<br>${player.by.name} hat dich geschluckt` : ''}</p>
     ${me ? `<p class="konto">+${fmt(player.score)} aufs Konto von ${esc(me.name)}<br>jetzt 🏆 ${fmt(me.points)}</p>` : ''}
-    ${unlocked.length ? `<div class="unlock">Neu freigeschaltet: ${unlocked.map(l => (l.emoji ? l.emoji + ' ' : '') + l.name).join(', ')}!<br><small>Aussuchen unter „Mein Loch“</small></div>` : ''}
+    ${unlocked.length ? `<div class="unlock">Neu freigeschaltet: ${unlocked.map(l => `<span class="ganz">${l.emoji ? l.emoji + ' ' : ''}${l.name}</span>`).join(', ')}!<br><small>Aussuchen unter „Mein Loch“</small></div>` : ''}
     <p class="small">Bestwert ${solo ? best + '%' : fmt(best)}<br>${rule}</p></div></div>
     <div class="btns"><button class="go" id="again">Nochmal</button><button class="go alt" id="menu">Menü</button></div>`, true);
   $('again').onclick = startGame;
@@ -811,6 +815,32 @@ function konfetti() {   // kleine Belohnung für einen Sieg, drei Sterne oder et
   const F = ['#ff5a4e', '#ffd23f', '#2fd3b9', '#4f8bff', '#ff7ac6', '#9b6bff'], k = document.createElement('div'); k.className = 'konfetti';
   k.innerHTML = Array.from({ length: 90 }, (_, i) => `<i style="left:${rand(0, 100).toFixed(1)}%;background:${F[i % 6]};--x:${rand(-120, 120).toFixed(0)}px;--d:${rand(-900, 900).toFixed(0)}deg;animation-duration:${rand(2.4, 4.8).toFixed(2)}s;animation-delay:${rand(0, 1).toFixed(2)}s"></i>`).join('');
   $('overlay').prepend(k); setTimeout(() => k.remove(), 6000);
+}
+
+// ================= Offline-Modus =================
+// sw.js legt das Spiel auf dem Gerät ab und holt neue Versionen. Er läuft nur im Internet: Auf dem eigenen Rechner würde er beim Basteln
+// alte Dateien zeigen (zum Testen dort ?sw an die Adresse hängen).
+let neueVersion = false, beruehrt = false;
+const HELFER = (location.protocol === 'https:' || new URLSearchParams(location.search).has('sw')) && navigator.serviceWorker;
+function frisch() {   // neue Version laden und an derselben Stelle weitermachen
+  neueVersion = false; try { sessionStorage.setItem('lochfrass-frisch', Date.now()); } catch {}
+  weltWechsel(WORLD, me && !document.querySelector('.who') ? 'menu' : '');
+}
+if (HELFER) {
+  const eigene = (document.querySelector('script[type=module]').src.match(/~(\d+)/) || [])[1];   // Nummer der Version, die gerade läuft (siehe sw.js)
+  let zuletzt = 0; try { zuletzt = +sessionStorage.getItem('lochfrass-frisch') || 0; } catch {}
+  const eben = Date.now() - zuletzt < 20000, fragen = () => HELFER.ready.then(r => r.active.postMessage('pruefen'));
+  HELFER.addEventListener('message', e => {
+    const { nr, stand } = e.data, d = stand && new Date(stand);
+    $('offline').textContent = (eben ? '✓ Neue Version geladen' : '✓ Läuft auch ohne Internet') + (d && !isNaN(d) ? ' · Stand ' + d.toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+    $('offline').classList.add('an');
+    if (eigene && nr !== eigene) { neueVersion = true; if (!beruehrt && !running && !eben) frisch(); }   // Es tippt noch niemand: gleich übernehmen. Sonst beim nächsten Gang ins Menü
+  });
+  HELFER.startMessages?.(); HELFER.addEventListener('controllerchange', fragen);
+  HELFER.register('sw.js').then(fragen).catch(() => {});
+  addEventListener('pointerdown', () => { beruehrt = true; }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { beruehrt = false; fragen(); } });   // Das iPad behält die App lange im Speicher: beim Zurückkommen nachsehen
+  navigator.storage?.persist?.().catch(() => {});   // Spielstände und Dateien bitte nicht aufräumen
 }
 
 if (boot === 'menu' && me) renderStart();

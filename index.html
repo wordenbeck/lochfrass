@@ -169,6 +169,12 @@
   .btns .go { padding-left: 30px; padding-right: 30px; }
   .btns.col { flex-direction: column; align-items: center; gap: 0; }
   .btns.col .go { min-width: 260px; }
+  /* Hinweis unter den Menükarten: Spiel ist auf dem Gerät gespeichert */
+  #offline { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 4px 14px; border-radius: 99px; white-space: nowrap;
+    background: rgba(29,36,51,.72); color: #fff; font-weight: 800; font-size: 13px; opacity: 0; transition: opacity .6s; pointer-events: none; }
+  #offline.an { opacity: 1; }
+  .spielt #offline { display: none; }
+  @media (max-height: 700px), (max-width: 500px) { #offline { display: none; } }
   /* Ladeanzeige */
   #loading { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px;
     padding-bottom: max(5vh, env(safe-area-inset-bottom));
@@ -267,7 +273,9 @@
   "rapier": "./vendor/rapier/rapier.mjs" } }</script>
 <script>
   // Falls beim Laden etwas schiefgeht: Fehler in der Ladeanzeige zeigen statt ewig zu warten
-  const lfFail = m => { const t = document.getElementById('loadTxt'); if (t) t.textContent = 'Fehler beim Laden: ' + m + ' · Seite neu laden'; };
+  // Dabei auch die gespeicherten Dateien verwerfen (wenn Internet da ist), dann kommt beim nächsten Versuch alles frisch vom Server
+  const lfFail = m => { const t = document.getElementById('loadTxt'); if (!t) return; t.textContent = 'Fehler beim Laden: ' + m + ' · Seite neu laden';
+    if (navigator.onLine && window.caches) caches.keys().then(ks => ks.forEach(k => k.startsWith('lochfrass-') && caches.delete(k))); };
   addEventListener('error', e => lfFail(e.message || 'Datei fehlt'));
   addEventListener('unhandledrejection', e => lfFail((e.reason && e.reason.message) || e.reason));
 </script>
@@ -287,7 +295,7 @@
 <div id="arrow"><i></i><b>ENDBOSS</b></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="hinweis"><div class="kreis"><i></i></div><b>Finger auflegen und ziehen</b></div>
-<div id="overlay"><div class="card" id="card"></div></div>
+<div id="overlay"><div class="card" id="card"></div><div id="offline"></div></div>
 <button class="pill" id="snd" aria-label="Ton an oder aus"><svg viewBox="0 0 24 24" width="24" height="24">
   <path d="M3 9h4l5-4v14l-5-4H3z" fill="#1d2433" stroke="#1d2433" stroke-width="1.5" stroke-linejoin="round"/>
   <path class="w" d="M15.5 8.5a5 5 0 0 1 0 7M18.3 5.8a9 9 0 0 1 0 12.4" stroke="#1d2433" stroke-width="2.4" fill="none" stroke-linecap="round"/>

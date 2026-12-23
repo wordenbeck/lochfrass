@@ -20,8 +20,11 @@ const SUCK = 12, DOWN_G = 1.2;
 let DOWN = 36;
 
 export let world = null;
-const active = [];
-export function init(gravity = -30) {
+export const active = [];                 // Dinge, die gerade beweglich sind
+export const geweckt = [], beruhigt = []; // seit dem letzten Bild beweglich geworden / wieder fest geworden (für Anzeige und Leute-Raster)
+export function init(gravity = -30) {     // neue, leere Physik-Welt (auch bei jeder neuen Runde)
+  if (world) world.free();
+  active.length = geweckt.length = beruhigt.length = 0;
   world = new RAPIER.World({ x: 0, y: gravity, z: 0 });
   DOWN = DOWN_G * Math.max(30, Math.abs(gravity));   // der Sog nach unten ist überall gleich stark, auch auf dem Mond
   const gb = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -73,8 +76,9 @@ function activate(o, hi) {
   o.ph = 1; o.home = hi; o.near = true; o.sinkT = 0; o.sunk = false; o.jamT = 0; o.grp = -1; setGroups(o, nearG(hi));
   const b = o.body;
   if (o.walk) { const w = o.walk; b.setLinvel({ x: w.dx * w.sp, y: 0, z: w.dz * w.sp }, true); }
-  else if (o.drive) { const a = o.g.rotation.y; b.setLinvel({ x: Math.cos(a) * o.drive.sp, y: 0, z: -Math.sin(a) * o.drive.sp }, true); }
-  active.push(o);
+  else if (o.drive) { const a = o.g.rotation.y, v = o.drive.v ?? o.drive.sp; b.setLinvel({ x: Math.cos(a) * v, y: 0, z: -Math.sin(a) * v }, true); }
+  else if (o.scoot) { const a = o.g.rotation.y, v = o.scoot.v; b.setLinvel({ x: Math.sin(a) * v, y: 0, z: Math.cos(a) * v }, true); }
+  active.push(o); geweckt.push(o);
   if (o.link) for (const s of o.link) activate(s, hi);   // ein Haus wird als Ganzes beweglich
 }
 const upY = q => 1 - 2 * (q.x * q.x + q.z * q.z);   // wie aufrecht steht etwas (1 = senkrecht)
@@ -85,11 +89,11 @@ function deactivate(o, cb) {
     world.removeRigidBody(b); o.body = null; o.ph = 0;
     o.g.position.y = 0; o.g.rotation.set(0, yaw, 0);
   } else {
-    if (o.drive) o.drive = null;   // aus der Spur geschubst: bleibt stehen
+    o.drive = o.scoot = null;   // aus der Spur geschubst: bleibt stehen
     b.setBodyType(RAPIER.RigidBodyType.Fixed, true); b.setLinvel({ x: 0, y: 0, z: 0 }, false); b.setAngvel({ x: 0, y: 0, z: 0 }, false);
     o.ph = 0; setGroups(o, FIXED);
   }
-  active.splice(active.indexOf(o), 1);
+  active.splice(active.indexOf(o), 1); beruhigt.push(o);
 }
 
 // ---------- Kragen um jedes Loch ----------
@@ -156,8 +160,8 @@ export function step(dt, holes, objects, cb) {
     const q = b.rotation(), up = upY(q);
     if (o.walk && up > 0.93) { const w = o.walk, v = b.linvel(); b.setLinvel({ x: w.dx * w.sp, y: v.y, z: w.dz * w.sp }, true); }   // läuft weiter
     else if (o.drive && up > 0.96) {   // fährt geradeaus weiter (vorne = lokale x-Achse)
-      const v = b.linvel(), fx = 1 - 2 * (q.y * q.y + q.z * q.z), fz = 2 * (q.x * q.z - q.w * q.y), l = Math.hypot(fx, fz) || 1;
-      b.setLinvel({ x: fx / l * o.drive.sp, y: v.y, z: fz / l * o.drive.sp }, true); }
+      const v = b.linvel(), fx = 1 - 2 * (q.y * q.y + q.z * q.z), fz = 2 * (q.x * q.z - q.w * q.y), l = Math.hypot(fx, fz) || 1, sp = o.drive.v ?? o.drive.sp;
+      b.setLinvel({ x: fx / l * sp, y: v.y, z: fz / l * sp }, true); }
     // schräg am Rand des Spielerlochs hängengeblieben?
     if (home.isPlayer && o.near && up < 0.9 && !o.jamDone) {
       const v = b.linvel(); if (v.x * v.x + v.y * v.y + v.z * v.z < 0.3) { if ((o.jamT += dt) > 1.2) { o.jamDone = true; cb.jam(o); } } else o.jamT = 0;

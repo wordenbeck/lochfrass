@@ -1,8 +1,11 @@
 // Lochfrass! – Hauptprogramm: Spieler, Löcher, Gegner, Anzeige, Menüs
-import { THREE, scene, objects, MAP, ROADS, INK, NO_OUTLINE, toon, canvasTex, fadeSet, rand, clamp, getBoss, laneOf } from './kit.js';
-import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
+import { THREE, scene, objects, MAP, INK, rand, clamp, getBoss, U } from './kit.js';
+import { camera, renderer, initRender, buildWorld, bossReady, sync, zeichne, resize, tempo, STAT, blocks, aufloesung } from './render.js';
+import { TIEF, lochBauen, lochWeg, lochZeigen, setLook, skinColor, skinCss } from './loch.js';
+import { initEffekte, updateEffekte, puff, puffRing, welle } from './effekte.js';
+import { walkStep, driveCar, scooterStep, canResume, feldNeu, feldAus, verkehrsZeit, VERKEHR } from './leben.js';
 import * as PH from './physics.js';
-import { AVATARS, makeDeco } from './avatars.js';
+import { AVATARS } from './avatars.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -166,98 +169,38 @@ for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListen
 $('loadTxt').textContent = 'Baue ' + WORLD.name + ' …';
 const WM = await import(`./world-${worldId}.js`);
 WM.create();
-const ENV = WM.env;
-const BOSS = getBoss();
-PH.init(ENV.gravity ?? -30);
-for (const o of objects) if (!o.walk && !o.drive) PH.addStatic(o);   // alles Stehende bekommt einen festen Körper
-const movers = objects.filter(o => o.walk || o.drive);
-const TOTAL = objects.length;
-const TOTAL_VALUE = objects.reduce((s, o) => s + o.v, 0);
-
-// ================= Renderer, Comic-Look =================
-const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-document.body.prepend(renderer.domElement);
-const effect = new OutlineEffect(renderer, { defaultThickness: 0.0075, defaultColor: [0.11, 0.14, 0.2] });   // Konturlinien
-scene.background = ENV.bg ? ENV.bg() : canvasTex(4, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, ENV.sky[0]); g.addColorStop(1, ENV.sky[1]); x.fillStyle = g; x.fillRect(0, 0, w, h); }, 256);
-scene.fog = new THREE.Fog(ENV.fog, 100, 300);
-const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, 500);
-scene.add(new THREE.HemisphereLight(ENV.hemi[0], ENV.hemi[1], ENV.hemi[2]));
-const sun = new THREE.DirectionalLight(ENV.sun[0], ENV.sun[1]);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0008;
-sun.shadow.normalBias = 0.03;
-scene.add(sun, sun.target);
+const ENV = WM.env, BOSS = getBoss(), ALLE = objects.slice();   // ALLE: alle Dinge der Welt, objects: was noch nicht gefressen ist
+initRender(ENV);
+const WELT = buildWorld(objects);   // alles in die großen Speicherblöcke (render.js)
+bossReady(BOSS);
+VERKEHR.ampeln = !!ENV.ampeln;
+const movers = ALLE.filter(o => o.walk || o.drive || o.scoot), dreher = ALLE.filter(o => o.turn), faders = ALLE.filter(o => o.fade);
+const TOTAL = ALLE.length, TOTAL_VALUE = ALLE.reduce((s, o) => s + o.v, 0);
+// Anfangszustand merken: Eine neue Runde stellt alles zurück an seinen Platz. Das geht sofort, ohne die Seite neu zu laden.
+const START = ALLE.map(o => ({ o, p: o.g.position.clone(), r: o.g.rotation.clone(), walk: o.walk && { ...o.walk }, drive: o.drive && { ...o.drive }, scoot: o.scoot && { ...o.scoot }, ang: o.ang, amp: o.amp }));
+function weltAufbauen() {
+  PH.init(ENV.gravity ?? -30);
+  objects.length = 0;
+  for (const s of START) {
+    const o = s.o; o.g.position.copy(s.p); o.g.rotation.copy(s.r); o.ang = s.ang; o.amp = s.amp;
+    Object.assign(o, { gone: false, ph: 0, body: null, fk: 1, near: false, sunk: false, sinkT: 0, jamT: 0, jamDone: false, zellen: null });
+    if (s.walk) o.walk = { ...s.walk }; if (s.drive) o.drive = { ...s.drive }; if (s.scoot) o.scoot = { ...s.scoot };
+    objects.push(o);
+    if (!o.walk && !o.drive && !o.scoot) PH.addStatic(o);   // alles Stehende bekommt einen festen Körper
+    if (!o.boss) sync(o);
+  }
+  Object.assign(BOSS, { sinking: false, wob: 0, t: 0, vy: 0, dustT: 0 }); U.uDeck.value = 1; scene.add(BOSS.g);
+  feldNeu(objects);
+}
+weltAufbauen();
 
 // ================= Löcher (Spieler + Gegner) =================
-const maskMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1,
-  stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-const circleGeo = new THREE.CircleGeometry(1, 64);
-const wellGeo = new THREE.CylinderGeometry(1, 1, 30, 64, 1, true).translate(0, -15, 0);
-{ const pos = wellGeo.attributes.position, col = [];
-  for (let i = 0; i < pos.count; i++) { const k = pos.getY(i) > -1 ? 1 : 0; col.push(0.06 * k, 0.07 * k, 0.13 * k); }
-  wellGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); }
-const wellMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false });
-const blackMat = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false });
-for (const m of [maskMat, wellMat, blackMat]) m.userData = NO_OUTLINE;
-const RING = new THREE.RingGeometry(1, 1.15, 96, 3);
-const GLOW = new THREE.RingGeometry(1.15, 1.55, 96, 1);
-
-function skinColor(s, t) {
-  if (s.rainbow) return new THREE.Color().setHSL(t, 0.85, 0.55);
-  const c = s.cols; if (c.length === 1) return new THREE.Color(c[0]);
-  const f = t * c.length, i = Math.floor(f) % c.length;
-  return new THREE.Color(c[i]).lerp(new THREE.Color(c[(i + 1) % c.length]), f - Math.floor(f));
-}
-function skinCss(s) {
-  if (s.rainbow) return 'conic-gradient(#ff4d4d,#ffd23f,#5ccf3f,#2fd3e0,#4f8bff,#c86bff,#ff4d4d)';
-  return s.cols.length === 1 ? s.cols[0] : `conic-gradient(${[...s.cols, s.cols[0]].join(',')})`;
-}
 const lookIcon = (l, size) => `<span class="lk" style="width:${size}px;height:${size}px;background:${skinCss(l)}">${l.avatar ? `<em style="font-size:${Math.round(size * 0.52)}px">${l.emoji}</em>` : ''}</span>`;
-function paintRim(h) {
-  const s = h.skin;
-  const rg = RING.clone(), pos = rg.attributes.position, col = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), r = Math.hypot(x, y), t = (Math.atan2(y, x) / (Math.PI * 2) + 1) % 1;
-    const c = skinColor(s, t);
-    const k = r < 1.01 ? 0.12 : r < 1.06 ? 0.75 : r < 1.11 ? 1.15 : 0.12;   // dunkle Konturen innen + außen, heller Wulst
-    col.set([Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k)], i * 3);
-  }
-  rg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  if (h.rim.geometry !== RING) h.rim.geometry.dispose(); h.rim.geometry = rg;
-  const gg = GLOW.clone(), gp = gg.attributes.position, gc = new Float32Array(gp.count * 4);
-  for (let i = 0; i < gp.count; i++) {
-    const x = gp.getX(i), y = gp.getY(i), r = Math.hypot(x, y), c = skinColor(s, (Math.atan2(y, x) / (Math.PI * 2) + 1) % 1);
-    gc.set([c.r, c.g, c.b, r < 1.2 ? 0.55 : 0], i * 4);
-  }
-  gg.setAttribute('color', new THREE.BufferAttribute(gc, 4));
-  if (h.glow.geometry !== GLOW) h.glow.geometry.dispose(); h.glow.geometry = gg;
-}
-// Aussehen setzen: Farbe oder Avatar (mit Gesicht, Zähnen …)
-function setLook(h, look) {
-  h.skin = look; paintRim(h);
-  if (h.deco) { h.decoGrp.remove(h.deco.g); h.deco = null; }
-  if (look.avatar) { h.deco = makeDeco(look); h.decoGrp.add(h.deco.g); }
-}
 const holes = [];
+const FRISCH = { x: 0, z: 0, mass: 0, score: 0, r: R0, rShow: R0, px: 0, pz: 0, speed: 0, alive: true, dead: 0, grace: 2, think: 0, tx: 0, tz: 0, kills: 0, deaths: 0, lastKill: -99,
+  pulse: 0, cn: 0, ct: 0, cm: 1, out: false, place: 0, by: null, rel: '', lock: 0, collar: null, tgt: null, closeSince: 0, wig: 0, skip: null };
 function makeHole(name, skin, isPlayer) {
-  const grp = new THREE.Group();
-  const mask = new THREE.Mesh(circleGeo, maskMat); mask.rotation.x = -Math.PI / 2; mask.position.y = 0.05; mask.renderOrder = -10;
-  const well = new THREE.Mesh(wellGeo, wellMat);
-  const bottom = new THREE.Mesh(circleGeo, blackMat); bottom.rotation.x = -Math.PI / 2; bottom.position.y = -30;
-  const rimMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }); rimMat.userData = NO_OUTLINE;
-  const rim = new THREE.Mesh(RING, rimMat); rim.rotation.x = -Math.PI / 2; rim.position.y = 0.07;
-  const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }); glowMat.userData = NO_OUTLINE;
-  const glow = new THREE.Mesh(GLOW, glowMat); glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06;
-  grp.add(mask, well, bottom, rim, glow); scene.add(grp);
-  const decoGrp = new THREE.Group(); scene.add(decoGrp);
-  const h = { idx: holes.length, name, skin, isPlayer, grp, rim, glow, decoGrp, deco: null, x: 0, z: 0, mass: 0, score: 0, r: R0, rShow: R0, px: 0, pz: 0, speed: 0,
-    alive: true, dead: 0, grace: 2, think: 0, tx: 0, tz: 0, kills: 0, lastKill: -99, pulse: 0, cn: 0, ct: 0, cm: 1, out: false, place: 0, by: null, rel: '', lock: 0, collar: null };
+  const h = { ...lochBauen(ENV), idx: holes.length, name, skin, isPlayer, ...FRISCH };
   setLook(h, skin);
   if (!isPlayer) { h.tag = document.createElement('div'); h.tag.className = 'tag'; h.tag.textContent = name; document.body.appendChild(h.tag); }
   holes.push(h); return h;
@@ -273,47 +216,20 @@ const player = makeHole('Du', myLook(), true);
 player.x = 0; player.z = 4;
 let bots = [];
 
-// ================= Effekte: Staubwolken + Welle beim Stufenaufstieg =================
-const PUFFS = [], puffMat = toon({ color: ENV.dust ?? 0xf6f1e7 }), puffGeo = new THREE.SphereGeometry(1, 12, 9);
-for (let i = 0; i < 70; i++) { const m = new THREE.Mesh(puffGeo, puffMat); m.visible = false; scene.add(m); PUFFS.push({ m, t: 0, life: 1, s: 1, vx: 0, vy: 0, vz: 0 }); }
-let puffI = 0;
-function puff(x, z, n, size, spread = 0, ang = null) {
-  for (let i = 0; i < n; i++) {
-    const p = PUFFS[puffI = (puffI + 1) % PUFFS.length];
-    const a = ang === null ? Math.random() * 6.283 : ang, r = Math.random() * spread, sp = size * rand(1.2, 2.2);
-    p.m.position.set(x + Math.cos(a) * r, size * 0.4, z + Math.sin(a) * r);
-    p.vx = Math.cos(a) * sp; p.vz = Math.sin(a) * sp; p.vy = size * rand(1.2, 2.4);
-    p.life = p.t = rand(0.55, 0.85); p.s = size * rand(0.55, 0.9); p.m.scale.setScalar(0.01); p.m.visible = true;
-  }
-}
-function puffRing(h, n) {   // Wolkenkranz rund um ein Loch
-  const size = Math.min(2.4, 0.35 + h.rShow * 0.18);
-  for (let i = 0; i < n; i++) { const a = i / n * 6.283; puff(h.x + Math.cos(a) * h.rShow * 1.1, h.z + Math.sin(a) * h.rShow * 1.1, 1, size, 0, a); }
-}
-function updatePuffs(dt) {
-  const damp = Math.pow(0.04, dt);
-  for (const p of PUFFS) {
-    if (p.t <= 0) continue;
-    p.t -= dt; if (p.t <= 0) { p.m.visible = false; continue; }
-    const k = 1 - p.t / p.life, m = p.m;
-    m.position.x += p.vx * dt; m.position.y += p.vy * dt; m.position.z += p.vz * dt;
-    p.vx *= damp; p.vy *= damp; p.vz *= damp;
-    m.scale.setScalar(Math.max(0.01, p.s * Math.sin(Math.PI * Math.pow(k, 0.6))));   // schnell aufblähen, langsam verpuffen
-  }
-}
-const waveMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-waveMat.userData = NO_OUTLINE;
-const wave = new THREE.Mesh(new THREE.RingGeometry(1, 1.14, 72), waveMat);
-wave.rotation.x = -Math.PI / 2; wave.visible = false; scene.add(wave);
-let waveT = 0;
+initEffekte(ENV);
 
 // ================= Steuerung =================
 const keys = {};
-addEventListener('keydown', e => { if (e.target.tagName !== 'INPUT') keys[e.key.toLowerCase()] = true; });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true;
+  if ((e.key === 'Escape' || e.key.toLowerCase() === 'p') && !e.repeat) running && (paused ? weiter() : pause()); });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+// Finger auflegen und ziehen. Es zählt immer nur EIN Finger: Ein zweiter Finger oder der Handballen stört nicht.
 const drag = { on: false, sx: 0, sy: 0, cx: 0, cy: 0, id: null };
 const joy = $('joy'), knob = $('knob');
+const losGelassen = () => { drag.on = false; drag.id = null; joy.style.display = 'none'; };
 renderer.domElement.addEventListener('pointerdown', e => {
+  if (drag.on || !running || paused) return;
   Object.assign(drag, { on: true, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, id: e.pointerId });
   joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; joy.style.display = 'block'; knob.style.transform = '';
 });
@@ -322,10 +238,11 @@ addEventListener('pointermove', e => {
   drag.cx = e.clientX; drag.cy = e.clientY;
   let dx = drag.cx - drag.sx, dy = drag.cy - drag.sy; const l = Math.hypot(dx, dy);
   if (l > 52) { dx *= 52 / l; dy *= 52 / l; }
+  if (l > 90) { drag.sx = drag.cx - (drag.cx - drag.sx) * 90 / l; drag.sy = drag.cy - (drag.cy - drag.sy) * 90 / l; joy.style.left = drag.sx + 'px'; joy.style.top = drag.sy + 'px'; }   // Kreis kommt mit: Umkehren geht sofort
   knob.style.transform = `translate(${dx}px,${dy}px)`;
 });
-const endDrag = e => { if (e.pointerId === drag.id) { drag.on = false; joy.style.display = 'none'; } };
-addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (e.pointerId === drag.id) losGelassen(); });
+for (const ev of ['touchend', 'touchcancel']) addEventListener(ev, e => { if (!e.touches.length) losGelassen(); }, { passive: true });   // falls das Loslassen verloren ging
 
 function moveHole(h, ix, iz, dt, f = 1) {
   const l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; }
@@ -432,37 +349,41 @@ function findLeader() {   // wer die Krone trägt: meiste Punkte (im Solo nieman
 function levelUp(st) {
   flash(`Stufe ${st + 1}!`);
   const sb = $('sizeBox'); sb.classList.remove('up'); void sb.offsetWidth; sb.classList.add('up');
-  SND.levelUp(); waveT = 0.7; waveMat.color.copy(skinColor(player.skin, 0)); puffRing(player, 12);
+  SND.levelUp(); welle(skinColor(player.skin, 0)); puffRing(player, 12);
 }
+const alt = {};   // zuletzt angezeigte Werte: Das iPad muss nur neu zeichnen, was sich wirklich geändert hat
+const txt = (id, v) => { if (alt[id] !== v) { alt[id] = v; $(id).textContent = v; } };
+const breite = (id, k) => { const v = (k * 100).toFixed(1) + '%'; if (alt[id] !== v) { alt[id] = v; $(id).style.width = v; } };
 function updateHud() {
   const s = Math.max(0, Math.ceil(timeLeft));
-  $('time').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  txt('time', Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'));
   $('time').classList.toggle('warn', running && s <= 10);
-  $('score').textContent = player.score;
-  $('pct').textContent = Math.floor(eatenValue / TOTAL_VALUE * 100) + '%';
-  $('alive').textContent = holes.filter(h => !h.out).length + ' übrig';
+  txt('score', String(player.score));
+  txt('pct', Math.floor(eatenValue / TOTAL_VALUE * 100) + '%');
+  txt('alive', holes.filter(h => !h.out).length + ' übrig');
   let i = 0; while (player.rShow >= TIERS[i + 1][0]) i++;
-  $('holeName').textContent = TIERS[i][1];
+  txt('holeName', TIERS[i][1]);
   // XP = gefressene Masse; jede Stufe braucht die Masse, bei der das Loch einen bestimmten Radius erreicht
   let st = 0; while (st + 1 < STAGES.length && player.mass >= massFor(STAGES[st + 1])) st++;
   if (st > shownStage && running && shownStage >= 0) levelUp(st);
   shownStage = st;
-  $('stage').textContent = 'Stufe ' + (st + 1);
+  txt('stage', 'Stufe ' + (st + 1));
   if (st + 1 < STAGES.length) {
     const a = massFor(STAGES[st]), b = massFor(STAGES[st + 1]);
-    $('bar').style.width = clamp((player.mass - a) / (b - a), 0, 1) * 100 + '%';
-    $('xpTxt').textContent = `${Math.floor(player.mass - a)} / ${Math.ceil(b - a)} XP`;
-  } else { $('bar').style.width = '100%'; $('xpTxt').textContent = 'MAX'; }
-  $('bar').style.background = skinCss(player.skin);
+    breite('bar', clamp((player.mass - a) / (b - a), 0, 1));
+    txt('xpTxt', `${Math.floor(player.mass - a)} / ${Math.ceil(b - a)} XP`);
+  } else { breite('bar', 1); txt('xpTxt', 'MAX'); }
+  const bg = skinCss(player.skin); if (alt.bg !== bg) $('bar').style.background = alt.bg = bg;
   const need = BOSS.need, ready = player.rShow >= need;
   if (ready && running && !bossEaten && !bossReadyShown) { bossReadyShown = true; flash('Bereit für den Endboss!'); }
   $('bossBox').classList.toggle('ready', ready);
-  $('bossTxt').textContent = bossEaten ? 'Endboss geschluckt!' : BOSS.sinking ? 'Endboss fällt!' : ready ? 'Endboss: jetzt schlucken!' : 'Endboss: ' + WORLD.boss;
-  $('bossBar').style.width = (bossEaten ? 100 : clamp(player.rShow / need, 0, 1) * 100) + '%';
+  txt('bossTxt', bossEaten ? 'Endboss geschluckt!' : BOSS.sinking ? 'Endboss fällt!' : ready ? 'Endboss: jetzt schlucken!' : 'Endboss: ' + WORLD.boss);
+  breite('bossBar', bossEaten ? 1 : clamp(player.rShow / need, 0, 1));
   leader = findLeader();
   const list = modeKey === 'battle' ? [...holes].sort((a, b) => (a.out - b.out) || (a.out ? a.place - b.place : b.score - a.score))
     : [...holes].sort((a, b) => b.score - a.score);
-  board.innerHTML = list.map(h => `<div class="${h.isPlayer ? 'me' : ''}${h.out ? ' out' : ''}"><span>${h === leader ? `<span class="crown">${CROWN}</span>` : dot(h)}${h.isPlayer && me ? esc(me.name) : h.name}</span><span>${h.score}</span></div>`).join('');
+  const html = list.map(h => `<div class="${h.isPlayer ? 'me' : ''}${h.out ? ' out' : ''}"><span>${h === leader ? `<span class="crown">${CROWN}</span>` : dot(h)}${h.isPlayer && me ? esc(me.name) : h.name}</span><span>${h.score}</span></div>`).join('');
+  if (alt.board !== html) board.innerHTML = alt.board = html;
 }
 
 // ================= Menüs =================
@@ -565,7 +486,7 @@ function renderLooks() {
 }
 
 // ================= Spielablauf =================
-let running = false, timeLeft = ROUND_TIME, eaten = 0, eatenValue = 0, hudT = 0, autopilot = false, lastSec = 99;
+let running = false, paused = false, gespielt = false, timeLeft = ROUND_TIME, eaten = 0, eatenValue = 0, hudT = 0, autopilot = false, lastSec = 99;
 const AP = { speed: 1, smart: 1 };   // Autopilot zum Testen; mit weniger Tempo/Klugheit spielt er wie ein Mensch
 let shakeT = 0, shakeA = 0, bossEaten = false, bossReadyShown = false, endT = 0, leader = null, jamHintShown = false;
 const T = { car: 0, house: 0, boss: 0 };   // wann zum ersten Mal ein Auto, ein Haus, der Endboss (für Tests)
@@ -579,15 +500,41 @@ const DEG = Math.PI / 180;
 const camZoom = r => Math.max(0.4, 1 + CAM.grow * (r - R0));   // 1 beim kleinen Loch, wird mit dem Radius größer
 const camTilt = r => { const k = clamp((r - R0) / Math.max(0.1, CAM.tiltR - R0), 0, 1);   // weich von tilt nach tiltBig
   return (CAM.tilt + (CAM.tiltBig - CAM.tilt) * k * k * (3 - 2 * k)) * DEG; };
-camera.position.set(player.x, CAM.h * 1.25, player.z + CAM.h * 1.25 / Math.tan(CAM.tilt * DEG));
+function kameraStart() { camLook.set(player.x, 0, player.z); camera.position.set(player.x, CAM.h * 1.25, player.z + CAM.h * 1.25 / Math.tan(CAM.tilt * DEG)); }
+kameraStart();
 
 function startGame() {
-  D = DIFFS[diffKey];
+  if (gespielt) neueRunde();
+  gespielt = true; D = DIFFS[diffKey]; losGelassen();
   const n = modeKey === 'solo' ? 0 : D.bots;
   bots = BOTS.slice(0, n).map(([name, c]) => { const b = makeHole(name, { cols: [c] }, false); spawn(b); return b; });
-  document.body.dataset.mode = modeKey;
-  hideLoading(); $('overlay').style.display = 'none'; running = true; elapsed = 0;
+  document.body.dataset.mode = modeKey; document.body.classList.add('spielt');
+  hideLoading(); $('overlay').style.display = 'none'; running = true; paused = false; elapsed = 0;
 }
+function neueRunde() {   // alles auf Anfang, ohne die Seite neu zu laden
+  for (const h of holes.splice(1)) { lochWeg(h); h.tag.remove(); }
+  bots = []; Object.assign(player, FRISCH, { z: 4 }); player.grp.visible = true;
+  weltAufbauen();
+  timeLeft = ROUND_TIME; elapsed = eaten = eatenValue = endT = shakeT = shakeA = 0; lastSec = 99; shownStage = -1; leader = null;
+  bossEaten = bossReadyShown = jamHintShown = running = paused = gespielt = false; T.car = T.house = T.boss = 0;
+  document.body.classList.remove('spielt'); hideCombo(); kameraStart();
+}
+// Pause: per Knopf, mit Esc oder P und automatisch, wenn die App in den Hintergrund geht
+function pause() {
+  if (!running || paused) return;
+  paused = true; losGelassen();
+  card.innerHTML = `
+    <h1 class="h1s">Pause</h1>
+    <p>Noch <b>${$('time').textContent}</b> auf der Uhr · <b>${fmt(player.score)}</b> Punkte</p>
+    <div class="btns col"><button class="go" id="pgo">Weiter</button><button class="go alt" id="pneu">Neu starten</button><button class="go alt" id="pmenu">Menü</button></div>
+    <p class="small">Beim Neustart und im Menü zählt diese Runde nicht.</p>`;
+  $('pgo').onclick = weiter; $('pneu').onclick = startGame; $('pmenu').onclick = insMenue;
+  $('overlay').style.display = 'flex';
+}
+function weiter() { if (!paused) return; paused = false; $('overlay').style.display = 'none'; }
+function insMenue() { neueRunde(); renderStart(); }
+$('pause').onclick = pause;
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 const shake = (t, a) => { shakeT = Math.max(shakeT, t); shakeA = Math.max(shakeA, a); };
 // Combo: schnell hintereinander fressen gibt mehr Punkte (die XP bleiben gleich, damit das Wachstum fair bleibt)
 const COMBO_TIME = 1.4, comboMult = n => n >= 30 ? 5 : n >= 20 ? 4 : n >= 12 ? 3 : n >= 5 ? 2 : 1;
@@ -620,21 +567,13 @@ function swallowHole(a, b) {   // großes Loch schluckt kleines Loch
 
 // Physik meldet: etwas rutscht ins Loch, ist verschluckt, hängt schief fest, darf weiterfahren
 const eatenNow = [];
-function canResume(o) {   // Auto nach dem Schubsen noch auf seiner Spur? Dann fährt es weiter
-  const c = o.drive, p = o.g.position, q = o.body.rotation();
-  c.curve = null; c.pending = null; c.decided = null;
-  const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
-  const want = c.ax === 'x' ? (c.dir > 0 ? 0 : Math.PI) : (c.dir > 0 ? -Math.PI / 2 : Math.PI / 2);
-  const lat = c.ax === 'x' ? Math.abs(p.z - laneOf('x', c.rc, c.dir)) : Math.abs(p.x - laneOf('z', c.rc, c.dir));
-  return Math.abs(Math.atan2(Math.sin(yaw - want), Math.cos(yaw - want))) < 0.35 && lat < 1.6;
-}
 const PCB = {
   sink(o, h) {
     const p = o.g.position;
     if (o.v >= 10) puff(p.x, p.z, o.v >= 40 ? 8 : 5, Math.min(2.6, 0.45 + o.rad * 0.22), o.rad * 0.5);   // Staubwolke
     if (h.isPlayer && o.v >= 25) { shake(0.35, 0.1 + Math.min(0.1, o.v / 2000)); SND.thud(Math.min(1, o.v / 300)); }
   },
-  eat(o, h) { scene.remove(o.g); eatenNow.push([o, h]); },
+  eat(o, h) { eatenNow.push([o, h]); },
   jam() { if (!jamHintShown && running) { jamHintShown = true; flash('Verkantet! Hin und her wackeln'); } },
   resume: canResume,
 };
@@ -676,7 +615,7 @@ function update(dt) {
     if (a === b || !a.alive || !b.alive || b.grace > 0 || a.rShow < b.rShow * 1.25) continue;
     if (Math.hypot(a.x - b.x, a.z - b.z) < a.rShow - b.rShow * 0.3) swallowHole(a, b);
   }
-  for (const o of movers) { if (o.ph !== 0 || o.gone) continue; if (o.walk) walkStep(o, dt); else if (o.drive) driveCar(o, o.g.position, dt); }
+  leben(dt);
   bossUpdate(dt);
   PH.step(dt, holes, objects, PCB);
   if (eatenNow.length) {
@@ -685,57 +624,11 @@ function update(dt) {
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].gone) objects.splice(i, 1);
   }
 }
-function walkStep(o, dt) {   // Leute (und Tiere) laufen kreuz und quer
-  const w = o.walk, p = o.g.position; w.t -= dt; w.ph += dt * (w.hop || 10);
-  if (w.t < 0 || Math.abs(p.x) > MAP - 2 || Math.abs(p.z) > MAP - 2) {
-    const a = rand(0, 6.28); w.dx = Math.cos(a); w.dz = Math.sin(a); w.t = rand(1, 4);
-    if (Math.abs(p.x) > MAP - 2) w.dx = -Math.sign(p.x); if (Math.abs(p.z) > MAP - 2) w.dz = -Math.sign(p.z);
-  }
-  p.x += w.dx * w.sp * dt; p.z += w.dz * w.sp * dt; p.y = Math.abs(Math.sin(w.ph)) * w.bob;
-  o.g.rotation.set(0, Math.atan2(w.dx, w.dz) + (w.side ? Math.PI / 2 : 0), 0);
-}
-
-// ---------- Autos: Spur halten, an Kreuzungen abbiegen, am Kartenrand wenden ----------
-const TURN_R = 2.6;
-const bez = (t, a, b, c, d) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; };
-const bezD = (t, a, b, c, d) => { const u = 1 - t; return 3 * u * u * (b - a) + 6 * u * t * (c - b) + 3 * t * t * (d - c); };
-function curve(sx, sz, dx, dz, ex, ez, nx, nz, k, end) {   // Kurve von S (Fahrtrichtung d) nach E (Fahrtrichtung n)
-  const c = { x: [sx, sx + dx * k, ex - nx * k, ex], z: [sz, sz + dz * k, ez - nz * k, ez], t: 0, end };
-  c.len = (Math.hypot(c.x[1] - c.x[0], c.z[1] - c.z[0]) + Math.hypot(c.x[2] - c.x[1], c.z[2] - c.z[1])
-    + Math.hypot(c.x[3] - c.x[2], c.z[3] - c.z[2]) + Math.hypot(ex - sx, ez - sz)) / 2;
-  return c;
-}
-function driveCar(o, p, dt) {
-  const c = o.drive;
-  if (c.curve) {   // gerade in einer Kurve oder beim Wenden
-    const cv = c.curve, k = Math.min(1, dt * 10); cv.t = Math.min(1, cv.t + c.sp * dt / cv.len);
-    p.x += (bez(cv.t, ...cv.x) - p.x) * k; p.z += (bez(cv.t, ...cv.z) - p.z) * k;
-    o.g.rotation.set(0, Math.atan2(-bezD(cv.t, ...cv.z), bezD(cv.t, ...cv.x)), 0);
-    if (cv.t >= 1) { Object.assign(c, cv.end); c.curve = null; c.decided = null; }
-    return;
-  }
-  const X = c.ax === 'x', dx = X ? c.dir : 0, dz = X ? 0 : c.dir;
-  const along = (X ? p.x : p.z) + c.dir * c.sp * dt, lane = laneOf(c.ax, c.rc, c.dir), kk = Math.min(1, dt * 3);
-  if (X) { p.x = along; p.z += (lane - p.z) * kk; } else { p.z = along; p.x += (lane - p.x) * kk; }   // sanft zurück in die Spur
-  o.g.rotation.set(0, Math.atan2(-dz, dx), 0);
-  if (along * c.dir > MAP - 6) {   // Straße endet: wenden
-    const ol = laneOf(c.ax, c.rc, -c.dir);
-    c.curve = curve(p.x, p.z, dx, dz, X ? along : ol, X ? ol : along, -dx, -dz, 2.2, { dir: -c.dir }); c.pending = null; return;
-  }
-  if (c.pending) { if ((along - c.pending.at) * c.dir >= 0) { c.curve = c.pending.cv; c.pending = null; } return; }
-  for (const r of ROADS) {   // Kreuzung voraus: geradeaus oder abbiegen?
-    const ahead = (r - along) * c.dir;
-    if (ahead <= 0 || ahead > 8 || r === c.decided) continue;
-    c.decided = r;
-    if (Math.random() < 0.35) {
-      const nd = Math.random() < 0.5 ? 1 : -1, nAx = X ? 'z' : 'x', nl = laneOf(nAx, r, nd), ol = laneOf(c.ax, c.rc, c.dir);
-      const kx = X ? nl : ol, kz = X ? ol : nl, nx = X ? 0 : nd, nz = X ? nd : 0;   // k = Schnittpunkt der beiden Spuren
-      const sx = kx - dx * TURN_R, sz = kz - dz * TURN_R, at = X ? sx : sz;
-      if ((at - along) * c.dir > 0.2)
-        c.pending = { at, cv: curve(sx, sz, dx, dz, kx + nx * TURN_R, kz + nz * TURN_R, nx, nz, TURN_R * 0.55, { ax: nAx, rc: r, dir: nd }) };
-    }
-    break;
-  }
+// Leute laufen, Fahrzeuge fahren, Karussells drehen sich (im Menü auch schon im Hintergrund)
+function leben(dt) {
+  verkehrsZeit(dt);
+  for (const o of movers) { if (o.ph !== 0 || o.gone) continue; if (o.walk) walkStep(o, dt); else if (o.drive) driveCar(o, movers, dt); else if (o.scoot) scooterStep(o, movers, dt); }
+  for (const o of dreher) if (o.ph === 0 && !o.gone) o.ang = (o.ang + o.turn * dt) % 6.28319;
 }
 
 // ---------- Endboss: fällt senkrecht ins Loch wie eine Stange ----------
@@ -764,92 +657,85 @@ function bossUpdate(dt) {
   }
 }
 
+const _v = new THREE.Vector3(), view = { tilt: 0, y: 0, back: 0, x: 0, z: 0 };
+// Welt-Punkt → Stelle auf dem Bildschirm in Pixeln (z > 1: hinter der Kamera)
+const amSchirm = (x, y, z) => { _v.set(x, y, z).project(camera); return { x: (_v.x + 1) / 2 * innerWidth, y: (1 - _v.y) / 2 * innerHeight, z: _v.z, da: _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1 }; };
+const zeige = (el, an) => { const v = an ? 'block' : 'none'; if (el.style.display !== v) el.style.display = v; };
+const stelle = (el, x, y) => { el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; };
+// Verdeckt ein Haus den Blick aufs Loch? Blicklinie von der Kamera (Höhe H, Abstand Dz) zum hinteren Teil des Lochs: Ist das Haus dort höher, stört es.
+for (const o of [...faders, BOSS]) { const quer = Math.abs(Math.sin(o.g.rotation.y)) > 0.7; o.bx = quer ? o.hw : o.hl; o.bz = quer ? o.hl : o.hw; }   // halbe Breite und Tiefe
+const HAEUSER = [...new Set(faders.map(o => o.link || [o]))];   // alle Stockwerke eines Hauses gehören zusammen
+// Rundherum zählt ein Streifen von gut zwei Metern mit, damit du auch siehst, was neben dem Loch liegt.
+const verdeckt = (o, H, Dz) => { const p = o.g.position, r = player.rShow, hinten = player.z - r * 0.7 - 1.2, nah = p.z - o.bz - hinten;
+  return p.z + o.bz > hinten && nah < Dz && Math.abs(p.x - player.x) < o.bx + r + 2.2 && o.h > H * Math.max(0, nah) / (Dz + r * 0.7 + 1.2); };
+
 function updateVisuals(dt, now) {
-  for (const h of holes) {
-    h.grp.position.set(h.x, 0, h.z); h.grp.scale.set(h.rShow, 1, h.rShow);
-    if (h.skin.spin) { h.rim.rotation.z += dt * h.skin.spin; h.glow.rotation.z = h.rim.rotation.z; }
-    h.pulse = Math.max(0, h.pulse - dt * 3);   // Rand pulst kurz beim Schlucken
-    const ps = 1 + 0.12 * h.pulse, gs = ps * (1 + 0.12 * h.pulse);
-    h.rim.scale.set(ps, ps, 1); h.glow.scale.set(gs, gs, 1);
-    h.glow.material.opacity = h.skin.pulse ? 0.55 + 0.45 * Math.sin(now / 180) : 1;
-    if (h.deco) { h.decoGrp.visible = h.alive; h.decoGrp.position.set(h.x, 0, h.z); h.decoGrp.scale.setScalar(h.rShow * ps); h.deco.anim(now / 1000, dt, h); }
-  }
+  for (const h of holes) lochZeigen(h, dt, now);
+  player.grp.visible = player.alive && (running || gespielt);   // im Menü ist noch kein Loch da
   // Kamera schräg von hinten, fährt mit dem Loch nach oben und hinten: mit großem Loch siehst du mehr von der Karte
   if (camera.fov !== CAM.fov) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
-  const tilt = camTilt(player.rShow), camY = CAM.h * camZoom(player.rShow), camB = camY / Math.tan(tilt), camD = Math.hypot(camY, camB);
+  const r = player.rShow, tilt = camTilt(r), camY = CAM.h * camZoom(r), camB = camY / Math.tan(tilt), camD = Math.hypot(camY, camB);
   scene.fog.near = 40 + camD * 1.6; scene.fog.far = scene.fog.near + 250;
-  camera.position.lerp(new THREE.Vector3(player.x, camY, player.z + camB), Math.min(1, dt * 3));
-  camLook.lerp(new THREE.Vector3(player.x, 0, player.z - 0.5), Math.min(1, dt * 5));
+  const k3 = Math.min(1, dt * 3), k5 = Math.min(1, dt * 5), c = camera.position;
+  c.x += (player.x - c.x) * k3; c.y += (camY - c.y) * k3; c.z += (player.z + camB - c.z) * k3;
+  camLook.x += (player.x - camLook.x) * k5; camLook.y += (0 - camLook.y) * k5; camLook.z += (player.z - 0.5 - camLook.z) * k5;
   camera.lookAt(camLook);
   if (shakeT > 0) { shakeT -= dt; const a = shakeA * Math.min(1, shakeT / 0.25) * camD / 16.7;
-    camera.position.x += (Math.random() - 0.5) * a; camera.position.y += (Math.random() - 0.5) * a; if (shakeT <= 0) shakeA = 0; }
-  updatePuffs(dt);
+    c.x += (Math.random() - 0.5) * a; c.y += (Math.random() - 0.5) * a; if (shakeT <= 0) shakeA = 0; }
+  camera.updateMatrixWorld();
+  updateEffekte(dt, player);
   if (BOSS.anim && !BOSS.gone) BOSS.anim(dt, now / 1000);   // z. B. Windmühlenflügel, Leuchtturm-Licht
-  if (waveT > 0) {   // Welle beim Stufenaufstieg
-    waveT -= dt; const kw = 1 - Math.max(0, waveT) / 0.7, s = player.rShow * (1.15 + kw * 1.8);
-    wave.visible = waveT > 0; wave.position.set(player.x, 0.1, player.z); wave.scale.set(s, s, 1); waveMat.opacity = 0.9 * (1 - kw);
+  U.uSink.value = 1 / (r * TIEF);
+
+  // Neue Standorte an den Grafikchip melden: was läuft, fährt, sich dreht oder gerade fällt
+  for (const o of movers) if (o.ph === 0 && !o.gone) sync(o);
+  for (const o of dreher) if (o.ph === 0 && !o.gone) sync(o);
+  for (const o of PH.active) {
+    const heim = holes[o.home]; o.sinkK = 1 / ((heim ? heim.rShow : r) * TIEF);
+    if (o.walk) { const q = o.g.quaternion, kippt = o.g.position.y < -0.1 || 1 - 2 * (q.x * q.x + q.z * q.z) < 0.93;   // wer kippt, strampelt
+      o.ang = (o.ang + dt * (kippt ? 24 : 10)) % 6.28319; o.amp += ((kippt ? 1.2 : 0.5) - o.amp) * Math.min(1, dt * 12); }
+    else if (o.drive) o.ang = (o.ang + (o.drive.v ?? 4) * dt / 0.4) % 6.28319;
+    else if (o.amp < 0) o.amp = 0;   // schwimmt nicht mehr
+    sync(o);
   }
-  // Krone über dem Loch mit den meisten Punkten
-  const cr = $('crown');
-  if (running && leader && leader.alive) {
-    const p = new THREE.Vector3(leader.x, 0.5, leader.z - leader.rShow).project(camera);
-    const vis = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
-    cr.style.display = vis ? 'block' : 'none';
-    cr.style.left = (p.x + 1) / 2 * innerWidth + 'px'; cr.style.top = (1 - p.y) / 2 * innerHeight - (leader.isPlayer ? 2 : 22) + 'px';
-  } else cr.style.display = 'none';
-  // Pfeil zum Endboss, sobald du groß genug bist und er nicht im Bild ist
-  const arrow = $('arrow');
-  if (running && !bossEaten && !BOSS.sinking && player.rShow >= BOSS.need) {
-    const bp = new THREE.Vector3(BOSS.g.position.x, 0, BOSS.g.position.z).project(camera);
-    const cx = innerWidth / 2, cy = innerHeight / 2;
-    let vx = (bp.x + 1) / 2 * innerWidth - cx, vy = (1 - bp.y) / 2 * innerHeight - cy;
-    if (bp.z > 1) { vx = -vx; vy = -vy; }
-    const onScreen = bp.z < 1 && Math.abs(vx) < cx - 60 && Math.abs(vy) < cy - 60;
-    if (onScreen) arrow.style.display = 'none';
-    else { const k = Math.min((cx - 60) / Math.abs(vx || 1), (cy - 70) / Math.abs(vy || 1));
-      arrow.style.display = 'block'; arrow.style.left = cx + vx * k + 'px'; arrow.style.top = cy + vy * k + 'px';
-      arrow.firstElementChild.style.transform = `rotate(${Math.atan2(vy, vx)}rad)`; }
-  } else arrow.style.display = 'none';
-  // Schatten-Bereich deckt nur den sichtbaren Boden ab (schärfere Schatten als über die ganze Karte)
-  const half = CAM.fov / 2 * DEG, lo = Math.max(6 * DEG, tilt - half);   // flachster Blickstrahl am oberen Bildrand
-  const zFar = camB - Math.min(camY / Math.tan(lo), scene.fog.near + 60), zNear = camB - camY / Math.tan(tilt + half);
-  const wide = camY / Math.sin(lo) * Math.tan(half) * camera.aspect;   // halbe Bildbreite am oberen Rand
-  const ext = Math.round(Math.max(wide, (zNear - zFar) / 2) + 4), ahead = player.z + (zFar + zNear) / 2;
-  const sc = sun.shadow.camera;
-  if (sc.right !== ext) { sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.updateProjectionMatrix(); }
-  sun.position.set(player.x + 35, 70, ahead + 25); sun.target.position.set(player.x, 0, ahead);
-  // Häuser zwischen Kamera und Loch durchsichtig machen (stufenweise, je Material drei gemeinsame durchsichtige Kopien)
-  const H = camera.position.y, Dz = Math.max(1, camera.position.z - player.z);
-  for (const o of objects) {
-    if (!o.fade) continue;
-    const p = o.g.position, dz = p.z - player.z;
-    const block = o.ph === 0 && dz > -o.rad && dz < Dz + o.rad && o.h > H * Math.max(0, dz - o.rad) / Dz && Math.abs(p.x - player.x) < o.rad + player.rShow + 1.5;
-    const target = block ? 0.3 : 1;
-    if (o.fk === target) continue;
-    o.fk += (target - o.fk) * Math.min(1, dt * 8); if (Math.abs(o.fk - target) < 0.02) o.fk = target;
-    const base = o.mat0 || (o.mat0 = o.g.material), F = fadeSet(base);   // Wände, Läden und Dächer haben verschiedene Materialien
-    const m = o.fk > 0.86 ? base : o.fk > 0.6 ? F[0] : o.fk > 0.39 ? F[1] : F[2];
-    if (o.g.material !== m) o.g.material = m;
-  }
-  if (!BOSS.gone) {   // der Endboss hat eigene Materialien
-    const o = BOSS, p = o.g.position, dz = p.z - player.z;
-    const block = !o.sinking && dz > -o.rad && dz < Dz + o.rad && o.h > H * Math.max(0, dz - o.rad) / Dz && Math.abs(p.x - player.x) < o.rad + player.rShow + 10;
-    const target = block ? 0.3 : 1;
-    if (Math.abs(o.fk - target) >= 0.01) {
-      o.fk += (target - o.fk) * Math.min(1, dt * 8); if (Math.abs(o.fk - target) < 0.01) o.fk = target;
-      for (const m of o.mats) { m.transparent = o.fk < 1; m.opacity = o.fk; m.depthWrite = o.fk >= 1; m.userData = o.fk < 1 ? NO_OUTLINE : {}; }
+  for (const o of PH.beruhigt) if (!o.gone) sync(o);
+  PH.beruhigt.length = 0;
+
+  // Häuser zwischen Kamera und Loch durchsichtig machen, immer das ganze Haus
+  const H = c.y, Dz = Math.max(1, c.z - player.z), k8 = Math.min(1, dt * 8);
+  for (const haus of HAEUSER) {
+    const weg = gespielt && haus.some(o => o.ph === 0 && !o.gone && verdeckt(o, H, Dz));
+    for (const o of haus) {
+      const ziel = weg && o.ph === 0 ? 0.28 : 1; if (o.gone || o.fk === ziel) continue;
+      o.fk += (ziel - o.fk) * k8; if (Math.abs(o.fk - ziel) < 0.02) o.fk = ziel; sync(o);
     }
   }
+  if (!BOSS.gone) {
+    const ziel = gespielt && !BOSS.sinking && verdeckt(BOSS, H, Dz) ? 0.28 : 1;
+    if (BOSS.fk !== ziel) { BOSS.fk += (ziel - BOSS.fk) * k8; if (Math.abs(BOSS.fk - ziel) < 0.02) BOSS.fk = ziel; U.uDeck.value = BOSS.fk; }
+  }
+
+  // Krone über dem Loch mit den meisten Punkten
+  const cr = $('crown'), kr = running && leader && leader.alive ? amSchirm(leader.x, 0.5, leader.z - leader.rShow) : null;
+  zeige(cr, kr && kr.da); if (kr && kr.da) stelle(cr, kr.x, kr.y - (leader.isPlayer ? 2 : 22));
+  // Pfeil zum Endboss, sobald du groß genug bist und er nicht im Bild ist
+  const arrow = $('arrow'); let weit = false;
+  if (running && !bossEaten && !BOSS.sinking && r >= BOSS.need) {
+    const bp = amSchirm(BOSS.g.position.x, 0, BOSS.g.position.z), cx = innerWidth / 2, cy = innerHeight / 2; let vx = bp.x - cx, vy = bp.y - cy;
+    if (bp.z > 1) { vx = -vx; vy = -vy; }
+    if (bp.z > 1 || Math.abs(vx) > cx - 60 || Math.abs(vy) > cy - 60) { weit = true;
+      const k = Math.min((cx - 60) / Math.abs(vx || 1), (cy - 70) / Math.abs(vy || 1)); stelle(arrow, cx + vx * k, cy + vy * k);
+      arrow.firstElementChild.style.transform = `rotate(${Math.atan2(vy, vx)}rad)`; }
+  }
+  zeige(arrow, weit);
   for (const b of bots) {
-    if (!b.alive) { b.tag.style.display = 'none'; continue; }
-    const p = new THREE.Vector3(b.x, 0.5, b.z - b.rShow).project(camera);
-    const vis = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
-    b.tag.style.display = vis ? 'block' : 'none';
-    b.tag.style.left = (p.x + 1) / 2 * innerWidth + 'px'; b.tag.style.top = (1 - p.y) / 2 * innerHeight + 'px';
+    const p = b.alive ? amSchirm(b.x, 0.5, b.z - b.rShow) : null; zeige(b.tag, p && p.da); if (!p || !p.da) continue;
+    stelle(b.tag, p.x, p.y);
     // grün = Beute (du kannst es schlucken), rot = Gefahr (es kann dich schlucken)
-    const rel = !player.alive ? '' : player.rShow >= b.rShow * 1.25 ? 'prey' : b.rShow >= player.rShow * 1.25 ? 'danger' : '';
+    const rel = !player.alive ? '' : r >= b.rShow * 1.25 ? 'prey' : b.rShow >= r * 1.25 ? 'danger' : '';
     if (rel !== b.rel) { b.rel = rel; b.tag.className = 'tag ' + rel; }
   }
+  Object.assign(view, { tilt, y: camY, back: camB, x: player.x, z: player.z });
 }
 
 function podium(ranked, sub) {   // Siegerpodest: Platz 2 links, 1 in der Mitte, 3 rechts
@@ -859,7 +745,7 @@ function podium(ranked, sub) {   // Siegerpodest: Platz 2 links, 1 in der Mitte,
 }
 function endRound() {
   if (!running) return;
-  running = false; drag.on = false; joy.style.display = 'none'; hideCombo(); $('crown').style.display = 'none';
+  running = false; document.body.classList.remove('spielt'); losGelassen(); hideCombo(); $('crown').style.display = 'none';
   const solo = modeKey === 'solo', battle = modeKey === 'battle';
   const ranked = battle ? [...holes.filter(h => !h.out).sort((a, b) => b.score - a.score), ...holes.filter(h => h.out).sort((a, b) => a.place - b.place)]
     : [...holes].sort((a, b) => b.score - a.score);
@@ -894,36 +780,42 @@ function endRound() {
     ${battle ? `<div id="ranks">${ranked.map((h, i) => `<div><span>${i + 1}. ${h.isPlayer && me ? esc(me.name) : h.name}</span><span>${h.out ? (h.by.isPlayer ? 'von dir' : 'von ' + h.by.name) + ' geschluckt' : kills(h)}</span></div>`).join('')}</div>` : ''}
     <p class="small">Bestwert ${solo ? best + '%' : fmt(best)} · ${rule}</p>
     <div class="btns"><button class="go" id="again">Nochmal</button><button class="go alt" id="menu">Menü</button></div>`;
-  // Neustart = Seite neu laden (frische Welt); „Nochmal“ startet danach sofort wieder
-  $('again').onclick = () => reloadTo('auto');
-  $('menu').onclick = () => reloadTo('menu');
+  $('again').onclick = startGame;
+  $('menu').onclick = insMenue;
   $('overlay').style.display = 'flex';
   SND.jingle(stars);
 }
 
-if (boot === 'auto' && me) startGame();
-else if (boot === 'menu' && me) renderStart();
+if (boot === 'menu' && me) renderStart();
 else renderWho();
 let last = performance.now();
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (running) update(dt);
-  updateVisuals(dt, now);
+  const ms = now - last, dt = Math.min(0.05, ms / 1000); last = now;
+  if (running && !paused) update(dt); else if (!running && !gespielt) leben(dt);
+  for (const o of PH.geweckt) feldAus(o);
+  PH.geweckt.length = 0;
+  updateVisuals(paused ? 0 : dt, now);
   if ((hudT -= dt) <= 0) { updateHud(); hudT = 0.1; }
-  effect.render(scene, camera);
+  zeichne(view, dt); tempo(ms);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', resize);
+// Das iPad kann einer App im Hintergrund den Grafikspeicher wegnehmen. Dann hilft nur ein frischer Start.
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); reloadTo('menu'); });
 
 // Test-Helfer: __lf.mode('solo') wählt den Modus, __lf.sim(120, true) spielt eine Runde im Schnelldurchlauf mit Autopilot
-window.__lf = { player, holes, objects, TOTAL, TOTAL_VALUE, starScores, PH, BOSS,
+window.__lf = { CAM, scene, player, holes, objects, ALLE, START: new Map(START.map(s => [s.o, s.p])), TOTAL, TOTAL_VALUE, WELT, STAT, blocks, U, camera, renderer, starScores, PH, BOSS, startGame, neueRunde, pause, weiter, aufloesung,
+  get running() { return running; }, get elapsed() { return elapsed; },
   setGrowth: (g, e = GROWTH_EXP) => { GROWTH = g; GROWTH_EXP = e; },
   mode(m, d = diffKey) { modeKey = m; diffKey = d; D = DIFFS[d]; },
   ap(speed = 1, smart = 1) { AP.speed = speed; AP.smart = smart; },
   auto(on = true) { autopilot = on; if (!running) startGame(); },   // Autopilot in Echtzeit (zum Zuschauen)
   look(id) { setLook(player, lookById(id)); },
+  view(x, z, R) {   // Kamera sofort an eine Stelle setzen (für Vergleichsbilder)
+    gespielt = true; Object.assign(player, { x, z, r: R, rShow: R, mass: massFor(R) });
+    const y = CAM.h * camZoom(R); camera.position.set(x, y, z + y / Math.tan(camTilt(R))); camLook.set(x, 0, z - 0.5);
+  },
   sim(sec, auto = false) {
     autopilot = auto; if (!running) startGame();
     const reach = {}, t0 = performance.now();   // wann welche Stufe erreicht wurde (Sekunden)

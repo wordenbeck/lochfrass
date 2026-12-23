@@ -1,6 +1,7 @@
 // Lochfrass! – Avatare: Löcher mit Gesicht, freigespielt mit Punkten
 // Alles ist für ein Loch mit Radius 1 gebaut und wird mit dem Loch mitskaliert. Norden (−z) = oben im Bild.
 import { THREE, P, GE, build, INK, canvasTex, NO_OUTLINE } from './kit.js';
+import { avatarMesh } from './render.js';
 
 export const AVATARS = [
   { id: 'dino', name: 'Dino', emoji: '🦖', pts: 5000, cols: ['#4cc552', '#3aa346', '#4cc552', '#2f8f3a'] },
@@ -34,8 +35,8 @@ function eyePair(g, { dx = 0.34, z = -1.2, y = 0.24, r = 0.2, white = '#ffffff',
     w.push(P(GE.sph, white, x, y, zz, rr));
     p.push(slit ? P(GE.box, pupil, x, y + rr * 0.35, zz + rr * 0.72, rr * 0.22, rr * 1.2, rr * 0.3) : P(GE.sph, pupil, x, y + rr * 0.3, zz + rr * 0.68, rr * pr));
   });
-  const eyes = new THREE.Group(), wm = build(w), pm = build(p);
-  wm.castShadow = pm.castShadow = false; eyes.add(wm, pm); g.add(eyes);
+  const eyes = new THREE.Group(), wm = avatarMesh(build(w)), pm = avatarMesh(build(p));
+  eyes.add(wm, pm); g.add(eyes);
   return { eyes, pm, blinkT: 2 + Math.random() * 3 };
 }
 function blink(e, t, dt) {
@@ -43,7 +44,7 @@ function blink(e, t, dt) {
   const k = e.blinkT < 0 ? Math.max(0.1, Math.abs(e.blinkT + 0.09) / 0.09) : 1;
   e.eyes.scale.y = k; if (e.blinkT < -0.18) e.blinkT = 2.5 + Math.random() * 3;
 }
-const add = (g, parts) => { const m = build(parts); m.castShadow = false; g.add(m); return m; };
+const add = (g, parts) => { const m = avatarMesh(build(parts)); g.add(m); return m; };
 
 // Baut die Deko für einen Avatar. Rückgabe: Gruppe + Animation (t = Zeit, dt, h = Loch)
 export function makeDeco(av) {

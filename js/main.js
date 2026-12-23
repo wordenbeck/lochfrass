@@ -687,12 +687,13 @@ const _v = new THREE.Vector3(), view = { tilt: 0, y: 0, back: 0, x: 0, z: 0 };
 const amSchirm = (x, y, z) => { _v.set(x, y, z).project(camera); return { x: (_v.x + 1) / 2 * innerWidth, y: (1 - _v.y) / 2 * innerHeight, z: _v.z, da: _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1 }; };
 const zeige = (el, an) => { const v = an ? 'block' : 'none'; if (el.style.display !== v) el.style.display = v; };
 const stelle = (el, x, y) => { el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; };
-// Verdeckt ein Haus den Blick aufs Loch? Blicklinie von der Kamera (Höhe H, Abstand Dz) zum hinteren Teil des Lochs: Ist das Haus dort höher, stört es.
+// Verdeckt ein Haus den Blick aufs Loch? Blicklinie von der Kamera (Höhe H, Abstand Dz) zum vorderen Teil des Lochs: Ragt das Haus darüber, stört es.
 for (const o of [...faders, BOSS]) { const quer = Math.abs(Math.sin(o.g.rotation.y)) > 0.7; o.bx = quer ? o.hw : o.hl; o.bz = quer ? o.hl : o.hw; }   // halbe Breite und Tiefe
 const HAEUSER = [...new Set(faders.map(o => o.link || [o]))];   // alle Stockwerke eines Hauses gehören zusammen
+const faellt = o => { if (o.gone || o.ph !== 1 || !o.body) return false; if (o.sunk) return true; const v = o.body.linvel(); return v.x * v.x + v.y * v.y + v.z * v.z > 0.36; };   // schneller als 0,6 m/s
 // Rundherum zählt ein Streifen von gut zwei Metern mit, damit du auch siehst, was neben dem Loch liegt.
-const verdeckt = (o, H, Dz) => { const p = o.g.position, r = player.rShow, hinten = player.z - r * 0.7 - 1.2, nah = p.z - o.bz - hinten;
-  return p.z + o.bz > hinten && nah < Dz && Math.abs(p.x - player.x) < o.bx + r + 2.2 && o.h > H * Math.max(0, nah) / (Dz + r * 0.7 + 1.2); };
+const verdeckt = (o, H, Dz) => { const p = o.g.position, r = player.rShow, v = r * 0.5, nah = p.z - o.bz - player.z - v;   // v: so weit vor der Lochmitte liegt der Punkt, den du sehen sollst
+  return p.z + o.bz > player.z - r * 0.7 - 1.2 && nah < Dz && Math.abs(p.x - player.x) < o.bx + r + 2.2 && o.h > H * Math.max(0, nah) / (Dz - v); };
 
 function updateVisuals(dt, now) {
   for (const h of holes) lochZeigen(h, dt, now);
@@ -729,9 +730,11 @@ function updateVisuals(dt, now) {
   // Häuser zwischen Kamera und Loch durchsichtig machen, immer das ganze Haus
   const H = c.y, Dz = Math.max(1, c.z - player.z), k8 = Math.min(1, dt * 8);
   for (const haus of HAEUSER) {
-    const weg = gespielt && haus.some(o => o.ph === 0 && !o.gone && verdeckt(o, H, Dz));
+    let weg = gespielt && haus.some(o => !o.gone && verdeckt(o, H, Dz));
+    if (weg && haus.some(faellt)) haus.sturz = 0.6; else if (haus.sturz > 0) haus.sturz -= dt;   // kippt oder sinkt es gerade, willst du es sehen
+    if (haus.sturz > 0) weg = false;
     for (const o of haus) {
-      const ziel = weg && o.ph === 0 ? 0.28 : 1; if (o.gone || o.fk === ziel) continue;
+      const ziel = weg ? 0.28 : 1; if (o.gone || o.fk === ziel) continue;
       o.fk += (ziel - o.fk) * k8; if (Math.abs(o.fk - ziel) < 0.02) o.fk = ziel; sync(o);
     }
   }

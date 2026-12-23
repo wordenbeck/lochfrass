@@ -242,7 +242,7 @@ const byteOf = hex => { let c = BYTE.get(hex); if (!c) { const n = new THREE.Col
 export function sync(o) {
   const m = mats, i = o.id * 16, p = o.g.position, { x, y, z, w } = o.g.quaternion;
   const x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
-  m[i] = 1 - (yy + zz); m[i + 1] = xy + wz; m[i + 2] = xz - wy; m[i + 3] = o.ph === 1 ? -(o.sinkK || 0.2) : o.fk;
+  m[i] = 1 - (yy + zz); m[i + 1] = xy + wz; m[i + 2] = xz - wy; m[i + 3] = o.ph === 1 && o.fk === 1 ? -(o.sinkK || 0.2) : o.fk;   // unter 1: durchsichtig, negativ: wird im Loch dunkler
   m[i + 4] = xy - wz; m[i + 5] = 1 - (xx + zz); m[i + 6] = yz + wx; m[i + 7] = o.ang || 0;
   m[i + 8] = xz + wy; m[i + 9] = yz - wx; m[i + 10] = 1 - (xx + yy); m[i + 11] = o.amp || 0;
   m[i + 12] = p.x; m[i + 13] = p.y; m[i + 14] = p.z; m[i + 15] = 1;
@@ -268,7 +268,7 @@ function sichten(cam) {
       const i = o.id * 16, x = m[i + 12] + m[i + 4] * o.cy, y = m[i + 13] + m[i + 5] * o.cy, z = m[i + 14] + m[i + 6] * o.cy, s = o.st;
       const d2 = (x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2;
       if (drin(PL, x, y, z, o.cr)) {
-        const F = o.fk < 1 && o.ph === 0 ? farbeD : farbe, L = F === farbe ? linie : linieD;
+        const F = o.fk < 1 ? farbeD : farbe, L = F === farbe ? linie : linieD;
         F.add(0, s[0], s[1]); F.add(1, s[2], s[3]); if (d2 < mittel) F.add(2, s[4], s[5]); if (d2 < fein) F.add(3, s[6], s[7]);
         L.add(0, s[0], s[1]); if (d2 < linK) L.add(1, s[2], s[3]);
         STAT.sichtbar++;

@@ -147,6 +147,8 @@
   #crown { position: fixed; left: 0; top: 0; width: 34px; translate: -50% -100%; pointer-events: none; display: none; }
   #crown svg, .pcrown svg { display: block; width: 100%; animation: bob 1.4s ease-in-out infinite; }
   @keyframes bob { 50% { transform: translateY(-4px); } }
+  /* Namen, Krone und Punkte gehören in die Welt: Sie liegen unter allen Anzeigen und Meldungen */
+  #hud, #board, #feed, #combo, #msg, #arrow, #joy, #hinweis { z-index: 1; }
   #msg.pop2 { animation: msgpop .45s ease-out; }
   @keyframes msgpop { 0% { transform: translate(-50%, -50%) scale(.4); } 60% { transform: translate(-50%, -50%) scale(1.12); } }
   /* Siegerpodest */

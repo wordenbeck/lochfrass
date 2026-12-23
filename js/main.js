@@ -156,6 +156,9 @@ const SND = (() => {
     gulp() { tone('sine', 420, 70, 0.45, 0.4); tone('triangle', 260, 50, 0.5, 0.2, 0.05); },
     lose() { [392, 330, 262].forEach((f, i) => tone('triangle', f, f * 0.97, 0.26, 0.2, i * 0.2)); },
     rumble() { noise(3, 0.45, 160); tone('sine', 70, 28, 3, 0.45); },
+    gong() { tone('triangle', 660, 654, 1.0, 0.24); tone('sine', 330, 327, 1.5, 0.3); tone('triangle', 990, 984, 0.7, 0.1, 0.02); },
+    los() { tone('triangle', 523, 526, 0.12, 0.16); tone('triangle', 784, 790, 0.24, 0.2, 0.12); },
+    stern(i) { const f = [659, 784, 1047][i] || 659; tone('triangle', f, f * 1.01, 0.3, 0.2); tone('sine', f * 2, f * 2, 0.35, 0.08, 0.02); },
     tick(hi) { tone('square', hi ? 1320 : 880, hi ? 1320 : 880, 0.08, 0.08); },
     jingle(stars) {
       const seq = stars >= 2 ? [523, 659, 784, 1047, 1319] : stars === 1 ? [523, 659, 784] : [392, 330];
@@ -230,7 +233,7 @@ const joy = $('joy'), knob = $('knob');
 const losGelassen = () => { drag.on = false; drag.id = null; joy.style.display = 'none'; };
 renderer.domElement.addEventListener('pointerdown', e => {
   if (drag.on || !running || paused) return;
-  Object.assign(drag, { on: true, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, id: e.pointerId });
+  hinweis(false); Object.assign(drag, { on: true, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, id: e.pointerId });
   joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; joy.style.display = 'block'; knob.style.transform = '';
 });
 addEventListener('pointermove', e => {
@@ -488,7 +491,7 @@ function renderLooks() {
 // ================= Spielablauf =================
 let running = false, paused = false, gespielt = false, timeLeft = ROUND_TIME, eaten = 0, eatenValue = 0, hudT = 0, autopilot = false, lastSec = 99;
 const AP = { speed: 1, smart: 1 };   // Autopilot zum Testen; mit weniger Tempo/Klugheit spielt er wie ein Mensch
-let shakeT = 0, shakeA = 0, bossEaten = false, bossReadyShown = false, endT = 0, leader = null, jamHintShown = false;
+let shakeT = 0, shakeA = 0, bossEaten = false, bossReadyShown = false, endT = 0, ende = false, leader = null, jamHintShown = false;
 const T = { car: 0, house: 0, boss: 0 };   // wann zum ersten Mal ein Auto, ein Haus, der Endboss (für Tests)
 const camLook = new THREE.Vector3(player.x, 0, player.z);
 // Kamera (von Thomas mit den Reglern eingestellt): h = Höhe beim kleinen Loch, tilt = Neigung am Start (90° wäre genau von oben),
@@ -510,19 +513,21 @@ function startGame() {
   bots = BOTS.slice(0, n).map(([name, c]) => { const b = makeHole(name, { cols: [c] }, false); spawn(b); return b; });
   document.body.dataset.mode = modeKey; document.body.classList.add('spielt');
   hideLoading(); $('overlay').style.display = 'none'; running = true; paused = false; elapsed = 0;
+  flash('Los!'); SND.los(); hinweis(!!me && me.rounds < 2);
 }
+const hinweis = an => $('hinweis').classList.toggle('an', an);   // zeigt neuen Spielern, wie man steuert, bis sie sich bewegen
 function neueRunde() {   // alles auf Anfang, ohne die Seite neu zu laden
   for (const h of holes.splice(1)) { lochWeg(h); h.tag.remove(); }
   bots = []; Object.assign(player, FRISCH, { z: 4 }); player.grp.visible = true;
   weltAufbauen();
-  timeLeft = ROUND_TIME; elapsed = eaten = eatenValue = endT = shakeT = shakeA = 0; lastSec = 99; shownStage = -1; leader = null;
+  timeLeft = ROUND_TIME; ende = false; elapsed = eaten = eatenValue = endT = shakeT = shakeA = 0; lastSec = 99; shownStage = -1; leader = null;
   bossEaten = bossReadyShown = jamHintShown = running = paused = gespielt = false; T.car = T.house = T.boss = 0;
-  document.body.classList.remove('spielt'); hideCombo(); kameraStart();
+  document.body.classList.remove('spielt'); hideCombo(); hinweis(false); kameraStart();
 }
 // Pause: per Knopf, mit Esc oder P und automatisch, wenn die App in den Hintergrund geht
 function pause() {
   if (!running || paused) return;
-  paused = true; losGelassen();
+  paused = true; losGelassen(); hinweis(false);
   card.innerHTML = `
     <h1 class="h1s">Pause</h1>
     <p>Noch <b>${$('time').textContent}</b> auf der Uhr · <b>${fmt(player.score)}</b> Punkte</p>
@@ -571,7 +576,7 @@ const PCB = {
   sink(o, h) {
     const p = o.g.position;
     if (o.v >= 10) puff(p.x, p.z, o.v >= 40 ? 8 : 5, Math.min(2.6, 0.45 + o.rad * 0.22), o.rad * 0.5);   // Staubwolke
-    if (h.isPlayer && o.v >= 25) { shake(0.35, 0.1 + Math.min(0.1, o.v / 2000)); SND.thud(Math.min(1, o.v / 300)); }
+    if (h.isPlayer && o.v >= 25 && running) { shake(0.35, 0.1 + Math.min(0.1, o.v / 2000)); SND.thud(Math.min(1, o.v / 300)); }
   },
   eat(o, h) { eatenNow.push([o, h]); },
   jam() { if (!jamHintShown && running) { jamHintShown = true; flash('Verkantet! Hin und her wackeln'); } },
@@ -579,12 +584,13 @@ const PCB = {
 };
 
 function update(dt) {
-  if (!CAM_TEST) timeLeft -= dt;
+  if (!CAM_TEST && !ende) timeLeft -= dt;
   elapsed += dt;
-  if (timeLeft <= 0 || (endT > 0 && (endT -= dt) <= 0)) return endRound();
+  if (timeLeft <= 0 && !ende && !(endT > 0)) { ende = true; endT = 1.7; timeLeft = 0; losGelassen(); flash('Zeit um!'); SND.gong(); }   // Finale: Die Löcher stehen still, was schon fällt, zählt noch
+  if (endT > 0 && (endT -= dt) <= 0) { if (BOSS.sinking && !BOSS.gone && player.alive) endT = 0.1; else return endRound(); }   // der Endboss darf noch ganz verschwinden
   const sec = Math.ceil(timeLeft);
-  if (sec !== lastSec) { lastSec = sec; if (sec <= 10) SND.tick(sec <= 3); }   // Countdown in den letzten 10 Sekunden
-  if (player.alive && player.lock <= 0) {
+  if (sec !== lastSec) { lastSec = sec; if (sec <= 10 && sec > 0) SND.tick(sec <= 3); }   // Countdown in den letzten 10 Sekunden
+  if (player.alive && player.lock <= 0 && !ende) {
     if (autopilot) {
       player.think -= dt; if (player.think <= 0) { think(player, AP.smart, false); player.think = 0.4; }
       const dx = player.tx - player.x, dz = player.tz - player.z, l = Math.hypot(dx, dz); if (l > 0.12) moveHole(player, dx / l, dz / l, dt, AP.speed);
@@ -593,13 +599,14 @@ function update(dt) {
       let iz = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
       if (drag.on) { const dx = drag.cx - drag.sx, dy = drag.cy - drag.sy, l = Math.hypot(dx, dy);
         if (l > 6) { const m = Math.min(l, 52) / 52; ix += dx / l * m; iz += dy / l * m; } }
+      if (ix || iz) hinweis(false);
       moveHole(player, ix, iz, dt);
     }
   }
   const k = ramp(), botSpeed = D.s0 + (D.s1 - D.s0) * k, smart = D.smart * (0.6 + 0.4 * k);
   const hunt = modeKey === 'battle' ? elapsed > D.battleHunt : D.huntPlayer && elapsed > D.huntDelay;
   for (const b of bots) {
-    if (!b.alive) continue;
+    if (!b.alive || ende) continue;
     b.think -= dt; if (b.think <= 0) { think(b, smart, hunt); b.think = rand(0.4, 0.7); }
     const dx = b.tx - b.x, dz = b.tz - b.z, l = Math.hypot(dx, dz);
     if (l > 0.12) moveHole(b, dx / l, dz / l, dt, botSpeed);
@@ -612,7 +619,7 @@ function update(dt) {
     if (h.ct > 0 && (h.ct -= dt) <= 0) { h.cn = 0; h.cm = 1; if (h.isPlayer) hideCombo(); }   // Combo abgerissen
   }
   for (const a of holes) for (const b of holes) {   // großes Loch frisst kleines Loch
-    if (a === b || !a.alive || !b.alive || b.grace > 0 || a.rShow < b.rShow * 1.25) continue;
+    if (ende || a === b || !a.alive || !b.alive || b.grace > 0 || a.rShow < b.rShow * 1.25) continue;
     if (Math.hypot(a.x - b.x, a.z - b.z) < a.rShow - b.rShow * 0.3) swallowHole(a, b);
   }
   leben(dt);
@@ -623,6 +630,11 @@ function update(dt) {
     eatenNow.length = 0;
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].gone) objects.splice(i, 1);
   }
+}
+// Hinter der Ergebniskarte geht das Leben weiter: Wer jetzt noch ins Loch läuft, bringt keine Punkte mehr
+function nachspiel(dt) {
+  leben(dt); PH.step(dt, holes, objects, PCB); eatenNow.length = 0;
+  for (let i = objects.length - 1; i >= 0; i--) if (objects[i].gone) objects.splice(i, 1);
 }
 // Leute laufen, Fahrzeuge fahren, Karussells drehen sich (im Menü auch schon im Hintergrund)
 function leben(dt) {
@@ -745,7 +757,7 @@ function podium(ranked, sub) {   // Siegerpodest: Platz 2 links, 1 in der Mitte,
 }
 function endRound() {
   if (!running) return;
-  running = false; document.body.classList.remove('spielt'); losGelassen(); hideCombo(); $('crown').style.display = 'none';
+  running = false; document.body.classList.remove('spielt'); losGelassen(); hideCombo(); hinweis(false); $('crown').style.display = 'none';
   const solo = modeKey === 'solo', battle = modeKey === 'battle';
   const ranked = battle ? [...holes.filter(h => !h.out).sort((a, b) => b.score - a.score), ...holes.filter(h => h.out).sort((a, b) => a.place - b.place)]
     : [...holes].sort((a, b) => b.score - a.score);
@@ -771,7 +783,7 @@ function endRound() {
   card.innerHTML = `
     <h1>${title}</h1>
     ${solo ? `<div class="big">${Math.floor(pct * 100)}%</div><p>${WORLD.gen} geschluckt</p>` : podium(ranked, sub)}
-    <div class="stars">${[0, 1, 2].map(i => `<span class="${i < stars ? '' : 'off'}">★</span>`).join('')}</div>
+    <div class="stars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'an' : 'off'}" style="--i:${i}">★</span>`).join('')}</div>
     <p><b>${fmt(player.score)} Punkte</b>${solo ? '' : ` · Platz ${place} von ${holes.length} · ${D.label}`}
       ${solo ? '' : `<br>${Math.floor(pct * 100)}% ${WORLD.gen} geschluckt`}${bossEaten ? ' · Endboss besiegt!' : ''}
       ${battle && player.out ? `<br>${player.by.name} hat dich geschluckt` : ''}</p>
@@ -783,7 +795,13 @@ function endRound() {
   $('again').onclick = startGame;
   $('menu').onclick = insMenue;
   $('overlay').style.display = 'flex';
-  SND.jingle(stars);
+  SND.jingle(stars); for (let i = 0; i < stars; i++) setTimeout(() => { if (!running) SND.stern(i); }, 750 + i * 300);
+  if ((!solo && place === 1) || stars === 3 || unlocked.length) konfetti();
+}
+function konfetti() {   // kleine Belohnung für einen Sieg, drei Sterne oder etwas neu Freigeschaltetes
+  const F = ['#ff5a4e', '#ffd23f', '#2fd3b9', '#4f8bff', '#ff7ac6', '#9b6bff'], k = document.createElement('div'); k.className = 'konfetti';
+  k.innerHTML = Array.from({ length: 90 }, (_, i) => `<i style="left:${rand(0, 100).toFixed(1)}%;background:${F[i % 6]};--x:${rand(-120, 120).toFixed(0)}px;--d:${rand(-900, 900).toFixed(0)}deg;animation-duration:${rand(2.4, 4.8).toFixed(2)}s;animation-delay:${rand(0, 1).toFixed(2)}s"></i>`).join('');
+  $('overlay').prepend(k); setTimeout(() => k.remove(), 6000);
 }
 
 if (boot === 'menu' && me) renderStart();
@@ -791,7 +809,7 @@ else renderWho();
 let last = performance.now();
 function loop(now) {
   const ms = now - last, dt = Math.min(0.05, ms / 1000); last = now;
-  if (running && !paused) update(dt); else if (!running && !gespielt) leben(dt);
+  if (running && !paused) update(dt); else if (!running) (gespielt ? nachspiel : leben)(dt);
   for (const o of PH.geweckt) feldAus(o);
   PH.geweckt.length = 0;
   updateVisuals(paused ? 0 : dt, now);

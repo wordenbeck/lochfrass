@@ -56,9 +56,17 @@
   #joy { position: fixed; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%;
     border: 4px solid rgba(255,255,255,.85); background: rgba(255,255,255,.18); display: none; pointer-events: none; }
   #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #fff; border: 3px solid #1d2433; }
+  /* Hinweis für neue Spieler: ein Finger zieht im Kreis herum */
+  #hinweis { position: fixed; left: 50%; bottom: 12%; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 12px; pointer-events: none; }
+  #hinweis.an { display: flex; animation: hinein .4s ease-out .5s both; }
+  #hinweis .kreis { position: relative; width: 120px; height: 120px; border-radius: 50%; border: 4px solid #fff; background: rgba(29,36,51,.35); }
+  #hinweis .kreis i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; background: #fff; border: 3px solid #1d2433; animation: zieh 3.2s ease-in-out infinite; }
+  #hinweis b { background: #ffd23f; border: 3px solid #1d2433; border-radius: 999px; padding: 6px 20px; font-size: 21px; font-weight: 900; white-space: nowrap; }
+  @keyframes zieh { 0%, 100% { transform: translate(0, 0); } 18%, 30% { transform: translate(38px, -8px); } 45%, 58% { transform: translate(6px, 38px); } 72%, 85% { transform: translate(-38px, -12px); } }
+  @keyframes hinein { from { opacity: 0; transform: translate(-50%, 30px); } }
   #overlay { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: 20px;
     background: rgba(20,40,70,.35); }
-  .card { background: #fff; border: 4px solid #1d2433; border-radius: 30px; padding: 26px 34px; text-align: center; width: 560px; max-width: 100%;
+  .card { position: relative; background: #fff; border: 4px solid #1d2433; border-radius: 30px; padding: 26px 34px; text-align: center; width: 560px; max-width: 100%;
     box-shadow: 0 10px 0 #1d2433; max-height: 100%; overflow: auto; }
   .card h1 { margin: 0; font-size: 60px; letter-spacing: -1px; color: #2fd3b9; -webkit-text-stroke: 9px #1d2433; paint-order: stroke fill; line-height: 1.1; }
   .card p { font-size: 18px; line-height: 1.4; margin: 8px 0; }
@@ -85,6 +93,12 @@
   .go:active, .segb:active { transform: translateY(3px); box-shadow: 0 2px 0 #1d2433; }
   .stars { font-size: 54px; letter-spacing: 6px; color: #ffc21a; -webkit-text-stroke: 3px #1d2433; margin: 4px 0; }
   .stars .off { color: #e3e6ee; }
+  .stars span { display: inline-block; }
+  .stars .an { animation: stern .5s cubic-bezier(.3, 1.6, .5, 1) both; animation-delay: calc(.6s + var(--i) * .3s); }
+  @keyframes stern { from { transform: scale(0) rotate(-140deg); opacity: 0; } }
+  .konfetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .konfetti i { position: absolute; top: -20px; width: 13px; height: 9px; border: 2px solid #1d2433; border-radius: 3px; animation: fallen linear both; }
+  @keyframes fallen { to { transform: translate(var(--x), 108vh) rotate(var(--d)) rotateX(1200deg); } }
   #ranks { text-align: left; margin: 10px auto; font-weight: 800; font-size: 17px; max-width: 260px; }
   #ranks div { display: flex; justify-content: space-between; padding: 2px 0; }
   .unlock { background: #fff6d6; border: 3px dashed #e0a400; border-radius: 14px; padding: 8px; font-weight: 900; margin: 10px 0; }
@@ -99,6 +113,7 @@
     display: none; align-items: center; justify-content: center; gap: 5px; font: inherit; }
   #pause i { width: 6px; height: 19px; border-radius: 3px; background: #1d2433; }
   .spielt #pause { display: flex; }
+  body:not(.spielt) #hud, body:not(.spielt) #board { display: none !important; }   /* im Menü und auf der Ergebniskarte lenkt nichts ab */
   .spielt #top { padding-left: 120px; }
   #pause:active, #snd:active { transform: translateY(3px); box-shadow: 0 1px 0 #1d2433; }
   #time.warn { animation: beat 1s infinite; }
@@ -225,6 +240,7 @@
 <div id="msg"></div>
 <div id="arrow"><i></i><b>ENDBOSS</b></div>
 <div id="joy"><div id="knob"></div></div>
+<div id="hinweis"><div class="kreis"><i></i></div><b>Finger auflegen und ziehen</b></div>
 <div id="overlay"><div class="card" id="card"></div></div>
 <button class="pill" id="snd" aria-label="Ton an oder aus"><svg viewBox="0 0 24 24" width="24" height="24">
   <path d="M3 9h4l5-4v14l-5-4H3z" fill="#1d2433" stroke="#1d2433" stroke-width="1.5" stroke-linejoin="round"/>

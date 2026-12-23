@@ -19,7 +19,7 @@
   #hud { position: fixed; inset: 0; pointer-events: none; padding: max(14px, env(safe-area-inset-top)) 18px 0; }
   .pill { display: inline-block; background: #fff; border: 3px solid #1d2433; border-radius: 999px; padding: 5px 16px;
     font-weight: 900; font-size: 22px; box-shadow: 0 4px 0 #1d2433; }
-  #top { display: flex; gap: 10px; align-items: center; }
+  #top { display: flex; gap: 10px; align-items: center; min-height: 47px; }
   #time.warn { background: #ff5a4e; color: #fff; }
   #sizeBox, #bossBox { margin-top: 12px; width: 230px; }
   #bossTxt { font-weight: 900; font-size: 14px; color: #ffd23f; -webkit-text-stroke: 4px #1d2433; paint-order: stroke fill; }
@@ -68,6 +68,7 @@
     background: rgba(20,40,70,.35); }
   .card { position: relative; background: #fff; border: 4px solid #1d2433; border-radius: 30px; padding: 26px 34px; text-align: center; width: 560px; max-width: 100%;
     box-shadow: 0 10px 0 #1d2433; max-height: 100%; overflow: auto; }
+  .card.breit { width: 800px; }
   .card h1 { margin: 0; font-size: 60px; letter-spacing: -1px; color: #2fd3b9; -webkit-text-stroke: 9px #1d2433; paint-order: stroke fill; line-height: 1.1; }
   .card p { font-size: 18px; line-height: 1.4; margin: 8px 0; }
   .card .small { font-size: 14px; color: #6b7385; }
@@ -75,6 +76,12 @@
   .sec { font-weight: 900; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: #6b7385; margin: 18px 0 8px;
     display: flex; justify-content: space-between; }
   .tot { color: #e0a400; }
+  .zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; }
+  .zwei.mitte { align-items: center; margin-top: 6px; }
+  .zwei > div { min-width: 0; }
+  .gruen { color: #2f9e3a; } .rot { color: #e0392c; }
+  .segb.ziel { cursor: default; box-shadow: none; font-size: 16px; }
+  .segb.ziel:active { transform: none; box-shadow: none; }
   .seg { display: flex; gap: 8px; }
   .segb, .sk, .go { font: inherit; cursor: pointer; border: 3px solid #1d2433; }
   .segb { flex: 1; background: #fff; border-radius: 16px; padding: 8px; font-weight: 900; font-size: 18px; box-shadow: 0 4px 0 #1d2433; color: #1d2433; }
@@ -99,8 +106,8 @@
   .konfetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .konfetti i { position: absolute; top: -20px; width: 13px; height: 9px; border: 2px solid #1d2433; border-radius: 3px; animation: fallen linear both; }
   @keyframes fallen { to { transform: translate(var(--x), 108vh) rotate(var(--d)) rotateX(1200deg); } }
-  #ranks { text-align: left; margin: 10px auto; font-weight: 800; font-size: 17px; max-width: 260px; }
-  #ranks div { display: flex; justify-content: space-between; padding: 2px 0; }
+  #ranks { text-align: left; margin: 10px auto; font-weight: 800; font-size: 16px; max-width: 310px; }
+  #ranks div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; white-space: nowrap; }
   .unlock { background: #fff6d6; border: 3px dashed #e0a400; border-radius: 14px; padding: 8px; font-weight: 900; margin: 10px 0; }
   /* Ton-Knopf: liegt immer oben links, auch über dem Menü */
   #snd { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 18px; z-index: 5; pointer-events: auto; cursor: pointer;
@@ -113,7 +120,7 @@
     display: none; align-items: center; justify-content: center; gap: 5px; font: inherit; }
   #pause i { width: 6px; height: 19px; border-radius: 3px; background: #1d2433; }
   .spielt #pause { display: flex; }
-  body:not(.spielt) #hud, body:not(.spielt) #board { display: none !important; }   /* im Menü und auf der Ergebniskarte lenkt nichts ab */
+  body:not(.spielt) #hud, body:not(.spielt) #board, body:not(.spielt) #feed { display: none !important; }   /* im Menü und auf der Ergebniskarte lenkt nichts ab */
   .spielt #top { padding-left: 120px; }
   #pause:active, #snd:active { transform: translateY(3px); box-shadow: 0 1px 0 #1d2433; }
   #time.warn { animation: beat 1s infinite; }
@@ -163,9 +170,11 @@
   .btns.col { flex-direction: column; align-items: center; gap: 0; }
   .btns.col .go { min-width: 260px; }
   /* Ladeanzeige */
-  #loading { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
-    background: linear-gradient(#4fb8ff, #d6f1ff); }
-  .lhole { width: 96px; height: 96px; border-radius: 50%; background: #1d2433; border: 9px solid #2fd3b9; box-shadow: 0 0 0 4px #1d2433;
+  #loading { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px;
+    padding-bottom: max(5vh, env(safe-area-inset-bottom));
+    background: linear-gradient(#4fb8ff, #d6f1ff) center / cover no-repeat; transition: opacity .45s; }
+  #loading.weg { opacity: 0; pointer-events: none; }
+  .lhole { width: 74px; height: 74px; border-radius: 50%; background: #1d2433; border: 8px solid #2fd3b9; box-shadow: 0 0 0 4px #1d2433;
     animation: lh 1.1s ease-in-out infinite; }
   @keyframes lh { 50% { transform: scale(1.16); } }
   .ltitle { font-size: 64px; font-weight: 900; color: #2fd3b9; -webkit-text-stroke: 10px #1d2433; paint-order: stroke fill; line-height: 1.1; }
@@ -180,7 +189,7 @@
   .go .lk { vertical-align: -5px; }
   /* Wer spielt? */
   .who { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; margin: 16px 0 6px; }
-  .ptile { font: inherit; cursor: pointer; position: relative; width: 136px; background: #fff; border: 3px solid #1d2433; border-radius: 22px;
+  .ptile { font: inherit; cursor: pointer; position: relative; width: 164px; background: #fff; border: 3px solid #1d2433; border-radius: 22px;
     padding: 14px 6px 10px; box-shadow: 0 5px 0 #1d2433; color: #1d2433; }
   .ptile:active { transform: translateY(3px); box-shadow: 0 2px 0 #1d2433; }
   .ptile b { display: block; font-size: 20px; font-weight: 900; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -201,19 +210,56 @@
   .mebar b { display: block; font-size: 22px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mebar small { display: block; font-size: 14px; font-weight: 800; color: #6b7385; }
   .segb.mini { flex: none; font-size: 15px; padding: 7px 12px; border-radius: 14px; box-shadow: 0 3px 0 #1d2433; }
-  .worlds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
-  .wcard { font: inherit; cursor: pointer; min-width: 0; background: #fff; border: 3px solid #1d2433; border-radius: 16px; padding: 6px 2px 5px;
+  .worlds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .wcard { font: inherit; cursor: pointer; min-width: 0; background: #fff; border: 3px solid #1d2433; border-radius: 16px; padding: 0; overflow: hidden;
     box-shadow: 0 4px 0 #1d2433; color: #1d2433; }
+  .wcard img { display: block; width: 100%; aspect-ratio: 480 / 255; object-fit: cover; border-bottom: 3px solid #1d2433; filter: saturate(.55) brightness(1.06); transition: filter .2s; }
+  .wcard > span { display: block; padding: 3px 4px 4px; }
   .wcard:active { transform: translateY(3px); box-shadow: 0 1px 0 #1d2433; }
-  .wcard.on { background: #2fd3b9; }
-  .wcard .wi { display: block; font-size: 30px; line-height: 1.2; }
-  .wcard b { display: block; font-size: 12px; font-weight: 900; line-height: 1.15; -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; }
-  .wcard small { display: block; font-size: 12px; font-weight: 900; color: #e0a400; -webkit-text-stroke: .5px #1d2433; }
+  .wcard.on { background: #2fd3b9; outline: 4px solid #2fd3b9; outline-offset: 1px; }
+  .wcard.on img { filter: none; }
+  .wcard b { display: block; font-size: 14px; font-weight: 900; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wcard small { display: block; font-size: 13px; font-weight: 900; line-height: 1.2; color: #a87400; }
+  .wcard.on small { color: #1d2433; }
   /* Mein Loch */
   .avs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .prog { height: 16px; max-width: 340px; margin: 6px auto 0; background: #eef1f6; border: 3px solid #1d2433; border-radius: 99px; overflow: hidden; }
   .prog i { display: block; height: 100%; background: #ffd23f; }
   .konto { font-weight: 900; color: #0f9c86; font-size: 16px !important; }
+  .ganz { white-space: nowrap; }
+  /* Passt eine Karte nicht ganz auf den Bildschirm, bleiben ihre Knöpfe unten trotzdem immer sichtbar */
+  .card > .btns:not(.col) { position: sticky; bottom: -1px; z-index: 1; padding-bottom: 8px; background: linear-gradient(transparent, #fff 14px); }
+  /* Schmale Bildschirme: alles untereinander */
+  @media (max-width: 660px) {
+    .zwei { grid-template-columns: 1fr; }
+    .card .worlds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  /* Handy hochkant: Karten etwas kleiner */
+  @media (max-width: 500px) {
+    #overlay { padding: 12px; }
+    .card { zoom: .82; padding: 20px 18px 14px; }
+    .card .sec { margin: 12px 0 6px; }
+    .skins { grid-template-columns: repeat(4, 1fr); }
+    .btns .go { padding: 11px 22px; font-size: 22px; margin-top: 12px; }
+    #top .pill, #sizeBox, #bossBox, #board { zoom: .8; }
+    #board { top: calc(max(14px, env(safe-area-inset-top)) + 66px); }
+    #msg { font-size: 30px; -webkit-text-stroke-width: 6px; }
+  }
+  /* Handy quer: wenig Höhe, dafür breiter */
+  @media (max-height: 500px) {
+    #overlay { padding: 10px 60px; }
+    .card { zoom: .64; padding: 14px 28px 12px; }
+    .card.breit { width: 1040px; }
+    .card h1, .card h1.h1s { font-size: 38px; }
+    .card p { margin: 5px 0; }
+    .card .sec { margin: 9px 0 5px; }
+    .mebar { margin-top: 6px; padding: 4px 10px; }
+    .wcard img { aspect-ratio: 480 / 175; }
+    .btns .go { margin-top: 10px; padding-top: 9px; padding-bottom: 9px; }
+    .podium { margin-top: 4px; }
+    #top .pill, #sizeBox, #bossBox, #board, #hinweis { zoom: .74; }
+    #msg { font-size: 34px; }
+  }
 </style>
 <script type="importmap">{ "imports": {
   "three": "./vendor/three/three.module.js",
@@ -248,6 +294,11 @@
   <path class="x" d="M15.5 9l6 6M21.5 9l-6 6" stroke="#ff5a4e" stroke-width="2.8" stroke-linecap="round"/></svg></button>
 <button class="pill" id="pause" aria-label="Pause"><i></i><i></i></button>
 <div id="loading"><div class="lhole"></div><div class="ltitle">Lochfrass!</div><div id="loadTxt">Lade …</div></div>
+<script>
+  // Ladebild: die Welt, in der zuletzt gespielt wurde
+  try { const lies = k => JSON.parse(localStorage.getItem('lochfrass-' + k)), p = lies('profiles'), w = p && p.cur && (lies('p-' + p.cur) || {}).world;
+    document.getElementById('loading').style.backgroundImage = 'url(bilder/' + (/^[a-z]+$/.test(w) ? w : 'vorstadt') + '.webp)'; } catch {}
+</script>
 <script type="module" src="js/main.js" onerror="lfFail('Spieldatei fehlt')"></script>
 </body>
 </html>

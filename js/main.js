@@ -13,11 +13,11 @@ const fmt = n => Math.round(n).toLocaleString('de-DE');
 
 // ================= Welten =================
 const WORLDS = [
-  { id: 'vorstadt', name: 'Vorstadt', gen: 'der Vorstadt', icon: '🏘️', boss: 'Riesenturm' },
-  { id: 'bucht', name: 'Sonnenbucht', gen: 'der Sonnenbucht', icon: '🏖️', boss: 'Leuchtturm' },
-  { id: 'hof', name: 'Bauernhof', gen: 'des Bauernhofs', icon: '🚜', boss: 'Windmühle' },
-  { id: 'rummel', name: 'Rummelplatz', gen: 'des Rummelplatzes', icon: '🎡', boss: 'Freifallturm' },
-  { id: 'mond', name: 'Mondbasis', gen: 'der Mondbasis', icon: '🚀', boss: 'Rakete' },
+  { id: 'vorstadt', name: 'Vorstadt', gen: 'der Vorstadt', boss: 'Riesenturm' },
+  { id: 'bucht', name: 'Sonnenbucht', gen: 'der Sonnenbucht', boss: 'Leuchtturm' },
+  { id: 'hof', name: 'Bauernhof', gen: 'des Bauernhofs', boss: 'Windmühle' },
+  { id: 'rummel', name: 'Rummelplatz', gen: 'des Rummelplatzes', boss: 'Freifallturm' },
+  { id: 'mond', name: 'Mondbasis', gen: 'der Mondbasis', boss: 'Rakete' },
 ];
 
 // ================= Einstellungen =================
@@ -390,17 +390,23 @@ function updateHud() {
 }
 
 // ================= Menüs =================
-function hideLoading() { const l = $('loading'); if (l) l.remove(); }
+function hideLoading() { const l = $('loading'); if (l && !l.classList.contains('weg')) { l.classList.add('weg'); setTimeout(() => l.remove(), 500); } }   // Ladebild blendet weich aus
+const karte = (html, breit) => { card.className = breit ? 'card breit' : 'card'; card.innerHTML = html; };
+function weltWechsel(w) {   // Bild der neuen Welt zeigen und dann neu laden. Nach dem Laden steht dasselbe Bild da, der Wechsel wirkt wie aus einem Guss
+  const l = document.createElement('div'); l.id = 'loading'; l.style.backgroundImage = `url(bilder/${w.id}.webp), url(bilder/${w.id}-klein.webp)`;
+  l.innerHTML = `<div class="lhole"></div><div class="ltitle">Lochfrass!</div><div id="loadTxt">Baue ${w.name} …</div>`; $('loading')?.remove(); document.body.append(l);
+  const bild = new Image(), los = () => { if (los.weg) return; los.weg = true; reloadTo('menu'); }; bild.onload = () => setTimeout(los, 60); bild.onerror = los; bild.src = `bilder/${w.id}.webp`; setTimeout(los, 1200);
+}
 // 1. Wer spielt?
 function renderWho(edit = false) {
   hideLoading(); $('overlay').style.display = 'flex';
-  card.innerHTML = `
+  karte(`
     <h1 class="h1s">Lochfrass!</h1>
     <p class="lvl">Wer spielt?</p>
     <div class="who">${PROF.list.map(p => { const d = loadProfile(p.id), lk = lookById(d.look);
       return `<button class="ptile" data-p="${p.id}">${lookIcon(lookOk(lk, d) ? lk : SKINS[0], 66)}<b>${esc(d.name)}</b><small>🏆 ${fmt(d.points)}</small>${edit ? '<span class="del">✕</span>' : ''}</button>`; }).join('')}
       ${edit ? '' : '<button class="ptile add" id="addP"><span class="plus">+</span><b>Neu</b><small>Spieler anlegen</small></button>'}</div>
-    ${PROF.list.length ? `<button class="link" id="editP">${edit ? 'Fertig' : 'Spieler löschen'}</button>` : ''}`;
+    ${PROF.list.length ? `<button class="link" id="editP">${edit ? 'Fertig' : 'Spieler löschen'}</button>` : ''}`, PROF.list.length > 1);
   card.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
     const id = b.dataset.p, d = loadProfile(id);
     if (edit) {
@@ -417,18 +423,18 @@ function renderWho(edit = false) {
 function choosePlayer(id) {
   PROF.cur = id; saveProf();
   const d = loadProfile(id);
-  if (d.world !== worldId && WORLDS.some(w => w.id === d.world)) return reloadTo('menu');   // andere Welt: neu laden
+  const neu = WORLDS.find(w => w.id === d.world); if (neu && neu.id !== worldId) return weltWechsel(neu);   // andere Welt: neu laden
   meId = id; me = d; modeKey = MODES[me.mode] ? me.mode : 'klassik'; diffKey = DIFFS[me.diff] ? me.diff : 'normal'; D = DIFFS[diffKey];
   setLook(player, myLook()); renderStart();
 }
 // 2. Neuen Spieler anlegen
 function renderNew() {
-  card.innerHTML = `
+  karte(`
     <h1 class="h1s">Neuer Spieler</h1>
     <p>Wie heißt du?</p>
     <input id="nm" class="name-in" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Name">
     <p class="small" id="nmErr">&nbsp;</p>
-    <div class="btns"><button class="go" id="okN">Weiter</button>${PROF.list.length ? '<button class="go alt" id="backN">Zurück</button>' : ''}</div>`;
+    <div class="btns"><button class="go" id="okN">Weiter</button>${PROF.list.length ? '<button class="go alt" id="backN">Zurück</button>' : ''}</div>`);
   const inp = $('nm'); setTimeout(() => inp.focus(), 50);
   const ok = () => {
     const name = inp.value.trim().slice(0, 12);
@@ -446,24 +452,26 @@ function renderStart() {
   hideLoading(); $('overlay').style.display = 'flex';
   const solo = modeKey === 'solo', lk = myLook();
   document.body.dataset.mode = modeKey;
-  card.innerHTML = `
+  karte(`
     <h1 class="h1s">Lochfrass!</h1>
-    <div class="mebar">${lookIcon(lk, 52)}<span><b>${esc(me.name)}</b><small>🏆 ${fmt(me.points)} Punkte · ★ ${totalStars()} / ${MAX_STARS}</small></span>
+    <div class="mebar">${lookIcon(lk, 52)}<span><b>${esc(me.name)}</b><small><span class="ganz">🏆 ${fmt(me.points)} Punkte</span> · <span class="ganz">★ ${totalStars()} / ${MAX_STARS}</span></small></span>
       <button class="segb mini" id="who">Wechseln</button></div>
     <div class="sec">Welt</div>
-    <div class="worlds">${WORLDS.map(w => `<button class="wcard ${w.id === worldId ? 'on' : ''}" data-w="${w.id}"><span class="wi">${w.icon}</span><b>${w.name}</b><small>★ ${worldStars(w.id)}/${MAX_WORLD}</small></button>`).join('')}</div>
-    <div class="sec">Modus</div>
+    <div class="worlds">${WORLDS.map(w => `<button class="wcard ${w.id === worldId ? 'on' : ''}" data-w="${w.id}"><img src="bilder/${w.id}-klein.webp" alt="" draggable="false"><span><b>${w.name}</b><small>★ ${worldStars(w.id)}/${MAX_WORLD}</small></span></button>`).join('')}</div>
+    <div class="zwei"><div><div class="sec">Modus</div>
     <div class="seg">${Object.entries(MODES).map(([k, m]) =>
       `<button class="segb ${k === modeKey ? 'on' : ''}" data-mode="${k}">${m.label}<small>★ ${modeStars(k)}/${modeMax(k)}</small></button>`).join('')}</div>
-    <p class="small">${MODES[modeKey].desc}</p>
-    ${solo ? '' : `<div class="sec">Schwierigkeit</div>
+    <p class="small">${MODES[modeKey].desc}</p></div>
+    <div>${solo ? `<div class="sec">Sterne</div>
+    <div class="seg">${SOLO_STARS.map((f, i) => `<span class="segb ziel ${starsOf('solo') > i ? 'on' : ''}">ab ${Math.round(f * 100)} %<small>${starStr(i + 1)}</small></span>`).join('')}</div>
+    <p class="small">So viel von der Welt musst du schlucken.</p>` : `<div class="sec">Schwierigkeit</div>
     <div class="seg">${Object.entries(DIFFS).map(([k, d]) =>
       `<button class="segb ${k === diffKey ? 'on' : ''}" data-diff="${k}">${d.label}<small>${starStr(starsOf(modeKey, k))}</small></button>`).join('')}</div>
-    <p class="small">${modeKey === 'battle' ? DIFFS[diffKey].bdesc : DIFFS[diffKey].desc}</p>`}
+    <p class="small">${modeKey === 'battle' ? DIFFS[diffKey].bdesc : DIFFS[diffKey].desc}</p>`}</div></div>
     <div class="btns"><button class="go alt" id="looks">${lookIcon(lk, 30)}&nbsp;Mein Loch</button><button class="go" id="start">Los geht's</button></div>
-    <p class="small">Finger auflegen und ziehen · am Mac: Maus ziehen oder WASD${solo ? '' : '<br>Grüner Name = kannst du schlucken · Roter Name = Vorsicht!'}</p>`;
+    <p class="small">${FINGER ? 'Finger auflegen und ziehen' : 'Maus gedrückt halten und ziehen oder WASD'}${solo ? '' : ' · <b class="gruen">Grüner Name</b>: kannst du schlucken · <b class="rot">Roter Name</b>: Vorsicht!'}</p>`, true);
   $('who').onclick = () => renderWho();
-  card.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { if (b.dataset.w === worldId) return; me.world = b.dataset.w; saveMe(); reloadTo('menu'); });
+  card.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { if (b.dataset.w === worldId) return; me.world = b.dataset.w; saveMe(); weltWechsel(WORLDS.find(w => w.id === me.world)); });
   card.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { modeKey = b.dataset.mode; me.mode = modeKey; saveMe(); renderStart(); });
   card.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { diffKey = b.dataset.diff; D = DIFFS[diffKey]; me.diff = diffKey; saveMe(); renderStart(); });
   $('looks').onclick = renderLooks;
@@ -475,7 +483,7 @@ function renderLooks() {
   const prevPts = nextAv ? (AVATARS[AVATARS.indexOf(nextAv) - 1]?.pts || 0) : 0;
   const btn = (l, ok, lockTxt) => `<button class="sk ${l.id === myLook().id ? 'on' : ''} ${ok ? '' : 'lock'}" data-look="${l.id}" ${ok ? '' : 'disabled'}>
     <i style="background:${skinCss(l)}">${l.avatar ? `<em>${l.emoji}</em>` : ''}</i><small>${ok ? l.name : lockTxt}</small></button>`;
-  card.innerHTML = `
+  karte(`
     <h1 class="h1s">Mein Loch</h1>
     <div class="sec"><span>Farben · mit Sternen</span><span class="tot">★ ${ts} / ${MAX_STARS}</span></div>
     <div class="skins">${SKINS.map(s => btn(s, ts >= s.stars, 'ab ' + s.stars + '★')).join('')}</div>
@@ -483,7 +491,7 @@ function renderLooks() {
     <div class="avs">${AVATARS.map(a => btn(a, pts >= a.pts, 'ab ' + fmt(a.pts))).join('')}</div>
     ${nextAv ? `<p class="small">Noch ${fmt(nextAv.pts - pts)} Punkte bis ${nextAv.emoji} ${nextAv.name}. Jede Runde bringt deine Punkte aufs Konto.</p>
       <div class="prog"><i style="width:${clamp((pts - prevPts) / (nextAv.pts - prevPts), 0, 1) * 100}%"></i></div>` : '<p class="small">Alle Avatare freigespielt!</p>'}
-    <button class="go" id="done">Fertig</button>`;
+    <button class="go" id="done">Fertig</button>`, true);
   card.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { me.look = b.dataset.look; saveMe(); setLook(player, myLook()); renderLooks(); });
   $('done').onclick = renderStart;
 }
@@ -515,6 +523,7 @@ function startGame() {
   hideLoading(); $('overlay').style.display = 'none'; running = true; paused = false; elapsed = 0;
   flash('Los!'); SND.los(); hinweis(!!me && me.rounds < 2);
 }
+const FINGER = matchMedia('(pointer: coarse)').matches; if (!FINGER) $('hinweis').lastElementChild.textContent = 'Maus gedrückt halten und ziehen';
 const hinweis = an => $('hinweis').classList.toggle('an', an);   // zeigt neuen Spielern, wie man steuert, bis sie sich bewegen
 function neueRunde() {   // alles auf Anfang, ohne die Seite neu zu laden
   for (const h of holes.splice(1)) { lochWeg(h); h.tag.remove(); }
@@ -528,11 +537,11 @@ function neueRunde() {   // alles auf Anfang, ohne die Seite neu zu laden
 function pause() {
   if (!running || paused) return;
   paused = true; losGelassen(); hinweis(false);
-  card.innerHTML = `
+  karte(`
     <h1 class="h1s">Pause</h1>
     <p>Noch <b>${$('time').textContent}</b> auf der Uhr · <b>${fmt(player.score)}</b> Punkte</p>
     <div class="btns col"><button class="go" id="pgo">Weiter</button><button class="go alt" id="pneu">Neu starten</button><button class="go alt" id="pmenu">Menü</button></div>
-    <p class="small">Beim Neustart und im Menü zählt diese Runde nicht.</p>`;
+    <p class="small">Beim Neustart und im Menü zählt diese Runde nicht.</p>`);
   $('pgo').onclick = weiter; $('pneu').onclick = startGame; $('pmenu').onclick = insMenue;
   $('overlay').style.display = 'flex';
 }
@@ -780,18 +789,18 @@ function endRound() {
   const title = battle ? (place === 1 ? 'Gewonnen!' : player.out ? 'Ausgeschieden!' : 'Zeit um!') : 'Zeit um!';
   const kills = h => h.kills + (h.kills === 1 ? ' Kill' : ' Kills');
   const sub = battle ? h => h.out ? 'raus' : kills(h) : h => fmt(h.score) + ' Punkte';
-  card.innerHTML = `
+  karte(`
     <h1>${title}</h1>
-    ${solo ? `<div class="big">${Math.floor(pct * 100)}%</div><p>${WORLD.gen} geschluckt</p>` : podium(ranked, sub)}
-    <div class="stars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'an' : 'off'}" style="--i:${i}">★</span>`).join('')}</div>
-    <p><b>${fmt(player.score)} Punkte</b>${solo ? '' : ` · Platz ${place} von ${holes.length} · ${D.label}`}
-      ${solo ? '' : `<br>${Math.floor(pct * 100)}% ${WORLD.gen} geschluckt`}${bossEaten ? ' · Endboss besiegt!' : ''}
+    <div class="zwei mitte"><div>${solo ? `<div class="big">${Math.floor(pct * 100)}%</div><p>${WORLD.gen} geschluckt</p>` : podium(ranked, sub)}
+    ${battle ? `<div id="ranks">${ranked.map((h, i) => `<div><span>${i + 1}. ${h.isPlayer && me ? esc(me.name) : h.name}</span><span>${h.out ? (h.by.isPlayer ? 'von dir' : 'von ' + h.by.name) + ' geschluckt' : kills(h)}</span></div>`).join('')}</div>` : ''}</div>
+    <div><div class="stars">${[0, 1, 2].map(i => `<span class="${i < stars ? 'an' : 'off'}" style="--i:${i}">★</span>`).join('')}</div>
+    <p><b>${fmt(player.score)} Punkte</b>${solo ? '' : ` · <span class="ganz">Platz ${place} von ${holes.length}</span> · ${D.label}`}
+      ${solo ? '' : `<br>${Math.floor(pct * 100)}% ${WORLD.gen} geschluckt`}${bossEaten ? '<br><b>Endboss besiegt!</b>' : ''}
       ${battle && player.out ? `<br>${player.by.name} hat dich geschluckt` : ''}</p>
-    ${me ? `<p class="konto">+${fmt(player.score)} aufs Konto von ${esc(me.name)} · jetzt 🏆 ${fmt(me.points)}</p>` : ''}
+    ${me ? `<p class="konto">+${fmt(player.score)} aufs Konto von ${esc(me.name)}<br>jetzt 🏆 ${fmt(me.points)}</p>` : ''}
     ${unlocked.length ? `<div class="unlock">Neu freigeschaltet: ${unlocked.map(l => (l.emoji ? l.emoji + ' ' : '') + l.name).join(', ')}!<br><small>Aussuchen unter „Mein Loch“</small></div>` : ''}
-    ${battle ? `<div id="ranks">${ranked.map((h, i) => `<div><span>${i + 1}. ${h.isPlayer && me ? esc(me.name) : h.name}</span><span>${h.out ? (h.by.isPlayer ? 'von dir' : 'von ' + h.by.name) + ' geschluckt' : kills(h)}</span></div>`).join('')}</div>` : ''}
-    <p class="small">Bestwert ${solo ? best + '%' : fmt(best)} · ${rule}</p>
-    <div class="btns"><button class="go" id="again">Nochmal</button><button class="go alt" id="menu">Menü</button></div>`;
+    <p class="small">Bestwert ${solo ? best + '%' : fmt(best)}<br>${rule}</p></div></div>
+    <div class="btns"><button class="go" id="again">Nochmal</button><button class="go alt" id="menu">Menü</button></div>`, true);
   $('again').onclick = startGame;
   $('menu').onclick = insMenue;
   $('overlay').style.display = 'flex';

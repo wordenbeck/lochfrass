@@ -375,6 +375,17 @@ export function tempo(ms) {
 }
 export const aufloesung = () => dpr;
 
+// Aufwärmen: Der Browser übersetzt jedes Grafik-Programm erst, wenn es zum ersten Mal gebraucht wird, und dabei stockt das Bild.
+// Deshalb zeichnen wir hinter dem Ladebild einmal alles, was später auftaucht: das Loch, Staubwolken, die Welle, ein durchsichtiges Haus …
+export function aufwaermen(view) {
+  const alt = [], gl = renderer.getContext();
+  scene.traverse(o => { if (o.isMesh || o.isGroup) { alt.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
+  for (const b of blocks) { const s = b.list[0].st; for (const l of Object.values(b.L)) { l.leer(); for (let e = 0; e < 4; e++) l.add(e, s[2 * e], s[2 * e + 1]); } }   // von jedem Block ein Ding, in allen Varianten
+  camera.updateMatrixWorld(); schatten(view); renderer.render(scene, camera);
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));   // wartet, bis der Grafikchip wirklich fertig ist
+  for (const [o, v, f] of alt) { o.visible = v; o.frustumCulled = f; }
+}
+
 // ein Bild zeichnen
 export function zeichne(view, dt) {
   U.uT.value += dt;

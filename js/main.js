@@ -1,6 +1,6 @@
 // Lochfrass! – Hauptprogramm: Spieler, Löcher, Gegner, Anzeige, Menüs
 import { THREE, scene, objects, MAP, rand, clamp, getBoss, U } from './kit.js';
-import { camera, renderer, initRender, buildWorld, bossReady, sync, zeichne, resize, tempo, STAT, blocks, aufloesung } from './render.js';
+import { camera, renderer, initRender, buildWorld, bossReady, sync, aufwaermen, zeichne, resize, tempo, STAT, blocks, aufloesung } from './render.js';
 import { TIEF, lochBauen, lochWeg, lochZeigen, setLook, skinColor, skinCss } from './loch.js';
 import { initEffekte, updateEffekte, puff, puffRing, welle } from './effekte.js';
 import { walkStep, driveCar, scooterStep, canResume, feldNeu, feldAus, verkehrsZeit, VERKEHR } from './leben.js';
@@ -846,6 +846,7 @@ if (HELFER) {
   navigator.storage?.persist?.().catch(() => {});   // Spielstände und Dateien bitte nicht aufräumen
 }
 
+updateVisuals(0, performance.now()); aufwaermen(view);
 if (boot === 'menu' && me) renderStart();
 else renderWho();
 let last = performance.now();

@@ -14,10 +14,13 @@ Live: https://wordenbeck.github.io/lochfrass/
 - Echte Physik (Rapier): Dinge kippen über die Lochkante, verkanten sich und fallen hinein. Häuser haben 1–3 Etagen (Hochhäuser mehr), die einzeln abbrechen
 - Schwierigkeit wählbar (Leicht / Normal / Schwer). Gegner starten langsam und werden über eine Anlaufzeit schneller und schlauer
 - Look: Comic (Cel-Shading, dunkle Konturlinien, kräftige Farben, runde Formen)
-- Details (27.11.): Die vorhandenen Dinge sind feiner gebaut. Fenster haben Rahmen, Gardinen und Sprossen, Läden zeigen Waren im Schaufenster, Wohnblöcke haben Jalousien. Dächer sind mit Ziegeln gedeckt und haben Regenrinne, Schornstein, Giebelfenster und Solarzellen, einige Häuser Fensterläden. Autos, Taxis, Lieferwagen und Busse haben Scheiben, Spiegel, Lichter und Kennzeichen. Leute haben Arme, Hände, Schuhe und Frisuren, und auf dem Boden sieht man Grasbüschel, Pflaster und Risse im Asphalt. Collider und Positionen sind unverändert, die Balance bleibt also gleich. Zufällige Deko (Fensterläden, Obstbäume …) zieht ihre Zahlen aus einem eigenen Zufallsgenerator (`LR`, `lpick`, `chance` in `kit.js`), damit die Welt an denselben Stellen steht. Jede Welt hat 22–30 % weniger Dreiecke als vorher, weil die abgerundeten Kisten weniger Segmente haben
+- Details: „Detaillierter“ heißt, dass die vorhandenen Dinge feiner gebaut sind. Zusätzliche Dinge stehen keine herum. Seit dem 23.12. gilt das für alle fünf Welten: Räder drehen sich, Leute und Tiere bewegen die Beine, Laub, Fahnen und Strandhafer wiegen sich im Wind, Wasser hat Ufer, Schaum und Wellen, Lampen und Schilder leuchten
+- Die Dinge stehen dabei an denselben Stellen. Neue Zufälle für reine Deko ziehen ihre Zahlen deshalb aus einem eigenen Zufallsgenerator (`LR`, `lpick`, `chance` in `kit.js`). Collider und Werte bleiben unverändert, damit die Balance gleich bleibt
 - Kamera (von Thomas mit den Reglern eingestellt): Höhe 25,5, Neigung am Start 55°, ab Lochgröße 2 (Bäume) 45°, Mitwachsen 0,35, Bildwinkel 46° (`CAM` in `main.js`). Die Neigung wechselt weich, die Kamera fährt mit dem Loch nach oben
 - Kamera-Regler: Spiel mit `?kamera` hinter der Adresse öffnen (z. B. wordenbeck.github.io/lochfrass/?kamera). Dann gibt es unten links Regler, die Zeit läuft nicht ab, und „Werte kopieren" liefert die Zeile für `main.js` (`js/kamera.js`)
-- Technik: `index.html` plus JS-Module, Three.js und Rapier über CDN, Sound per Web Audio (ohne Dateien), keine Build-Tools, Hosting auf GitHub Pages (0 €)
+- Freie Sicht: Häuser, die das Loch verdecken würden, werden durchsichtig, solange sie stehen. Kippt oder sinkt ein Haus, ist es wieder ganz zu sehen
+- Neustart und „Nochmal“ laden die Seite nicht neu, die Welt wird in einem Augenblick zurückgesetzt. Nur ein Weltwechsel lädt neu und zeigt solange ein Bild der Welt
+- Technik: `index.html` plus JS-Module. Three.js und Rapier liegen in `vendor/`, das Spiel braucht also keinen fremden Server. Sound per Web Audio (ohne Dateien), keine Build-Tools, Hosting auf GitHub Pages (0 €)
 
 ## Welten
 Jede Welt ist ein eigenes Modul `js/world-<id>.js` mit `env` (Himmel, Licht, Schwerkraft, Staubfarbe, Wachstum) und `create()`.
@@ -26,10 +29,10 @@ Alle Welten sind von Anfang an spielbar. Weltwert = Summe aller Objektwerte, dar
 | Welt | Endboss | Besonderheit | Objekte | Weltwert | Wachstum |
 |---|---|---|---|---|---|
 | 🏘️ Vorstadt | Riesenturm | Häuser mit Gärten (Pool, Trampolin, Schaukel …), Wohnblöcke mit Läden, Parks mit Spielplatz und Enten, Plätze mit Café und Markt, Ampeln, Bushaltestellen, Autos, Taxis, Lieferwagen, Busse, Hunde | 1.640 | 9.129 | 1,0 |
-| 🏖️ Sonnenbucht | Leuchtturm (Lichtkegel dreht sich) | Strand, Hafen mit Containern, Hotels, Buggys, Krabben | 1.408 | 8.885 | 1,0 |
-| 🚜 Bauernhof | Windmühle (Flügel drehen sich) | Scheunen, Silos, Felder, Weiden, Traktoren, Tiere | 1.567 | 8.669 | 1,2 |
-| 🎡 Rummelplatz | Freifallturm (Gondel fällt) | Karussells, Riesenrad, Autoscooter, Zirkus, Geisterbahn | 1.395 | 8.282 | 1,0 |
-| 🚀 Mondbasis | Rakete | wenig Schwerkraft, Kuppeln, Module, Rover, Kristalle, Krater | 1.487 | 8.970 | 1,25 |
+| 🏖️ Sonnenbucht | Leuchtturm (Lichtkegel dreht sich) | Strand, Hafen mit Containern, Hotels, Buggys, Krabben | 1.409 | 8.885 | 1,0 |
+| 🚜 Bauernhof | Windmühle (Flügel drehen sich) | Scheunen, Silos, Felder, Weiden, Traktoren, Tiere | 1.568 | 8.669 | 1,2 |
+| 🎡 Rummelplatz | Freifallturm (Gondel fällt) | Karussells, Riesenrad, Autoscooter, Zirkus, Geisterbahn | 1.396 | 8.282 | 1,0 |
+| 🚀 Mondbasis | Rakete | wenig Schwerkraft, Kuppeln, Module, Rover, Kristalle, Krater, runder Horizont mit Sternen und Erde | 1.488 | 8.970 | 1,25 |
 
 „Wachstum“ ist ein Faktor auf die XP pro geschlucktem Ding. Bauernhof und Mondbasis haben weitere Wege zwischen den Dingen, deshalb wächst man dort pro Ding etwas mehr. Die Punkte bleiben davon unberührt.
 
@@ -51,16 +54,16 @@ Bremse: Ein Gegner, der schon größer ist als du, wächst nur noch mit diesem A
 Radius = 0,6 + 0,28 · XP^0,5 (XP = gefressene Masse). Lochtempo = 5 + 0,75 · Radius.
 Gemessen mit dem Autopilot im Tempo eines Durchschnittsspielers (`__lf.ap(0.8, 0.8)`, Klassik, Normal), Endboss geschluckt nach:
 
-| Welt | Mittel | Spanne | Läufe |
+| Welt | 23.12. | davor | Läufe |
 |---|---|---|---|
-| Vorstadt | 1:24 | 1:13–1:38 | 9 |
-| Sonnenbucht | 1:29 | 1:24–1:29 | 3 |
-| Bauernhof | 1:20 | 1:06–1:45 | 4 |
-| Rummelplatz | 1:33 | 1:22–1:40 | 4 |
-| Mondbasis | 1:26 | 1:05–1:56 | 5 |
+| Vorstadt | 1:25 | 1:52 | 6 |
+| Sonnenbucht | 1:45 | 1:58 | 6 |
+| Bauernhof | 1:25 | 1:21 | 6 |
+| Rummelplatz | 1:43 | 1:32 | 7 |
+| Mondbasis | 1:24 | 1:22 | 6 |
 
-Erste Autos nach etwa 10–15 s, erste Häuser nach etwa 30–45 s. Seit der Gegner-Bremse wurde der Autopilot in keinem dieser Läufe gefressen.
-Vorstadt nach der Detail-Runde (27.11.): 1:30, 1:36, 1:38. Zwei Vergleichsläufe mit dem Stand davor: einmal 1:38, einmal kein Endboss in 2 Minuten. Der Autopilot streut also stark, die Details selbst ändern an der Physik nichts.
+Angegeben ist der mittlere Lauf. Einzelne Läufe weichen um 20 Sekunden und mehr ab, in manchen schafft der Autopilot den Endboss gar nicht. Kleine Unterschiede in der Tabelle bedeuten also nichts.
+Erste Autos nach etwa 10–15 s, erste Häuser nach etwa 30–45 s.
 
 ## XP & Stufen
 1 Kleinkram & Menschen · 2 Laternen & Bänke · 3 Büsche · 4 Autos · 5 Bäume · 6 Brunnen & Gartenhäuser · 7 Häuser · 8 Wohnblöcke · 9 Endboss.
@@ -73,22 +76,52 @@ Die Anzeige oben links zeigt Stufe und XP bis zur nächsten Stufe. Beim Aufstieg
 ## Icon
 `icon.svg` (Quelle) → `icon-180/192/512.png` per Headless-Chrome + sips. `manifest.json` für den Homescreen (Vollbild).
 
+## Wie das Spiel zeichnet (`js/render.js`)
+Früher bekam der Grafikchip für jedes Ding einen eigenen Befehl, bis zu 4.400 pro Bild. Jetzt liegen alle Dinge einer Welt in wenigen großen Speicherblöcken, und pro Bild geht nur noch eine Liste der sichtbaren Stücke hinaus. Gemessen am Mac (23.12.):
+
+| | vorher | jetzt |
+|---|---|---|
+| Rechenzeit pro Bild | 9–13 ms | 2–3 ms |
+| Zeichenbefehle pro Bild | rund 4.000 | 26–63 |
+| ganzes Bild mit Grafikchip, iPad-Auflösung | 6–14 ms | 4–7 ms, bei rund 30 % mehr Bildpunkten |
+
+Für 60 Bilder pro Sekunde sind 16,7 ms erlaubt. Kommt ein Gerät nicht mit, rechnet das Spiel von selbst mit etwas weniger Bildpunkten (`tempo()`).
+
+- Bewegte Teile (Räder, Beine, Laub) bewegt der Grafikchip selbst. Dafür trägt jedes Teil eine kleine Anweisung (`sway`, `spin`, `legs` … in `kit.js`)
+- Kleine Teile werden nur in der Nähe der Kamera gezeichnet
+- Der Boden reicht weiter, als die Kamera sehen kann (`umland` in `kit.js`), damit nie eine Kante ins Bild kommt
+
+## Offline-Modus (`sw.js`)
+Nach dem ersten Start liegt das ganze Spiel auf dem Gerät und startet auch ohne Internet. Im Menü steht dann „Läuft auch ohne Internet“.
+
+- **Eine Versionsnummer zum Hochzählen gibt es nicht.** Bei jedem Start fragt der Helfer beim Server nach, ob sich Dateien geändert haben. Wenn ja, lädt er alles in ein neues Fach und schaltet erst um, wenn jede Datei da ist
+- Die neue Version erscheint von selbst, solange noch niemand etwas angetippt hat, sonst beim nächsten Gang ins Menü. Eine laufende Runde wird nie unterbrochen
+- Jede Version bekommt eigene Adressen (`~<Nummer>/js/…`), weil Browser sonst alte Programmteile aus dem Arbeitsspeicher weiterbenutzen
+- **Neue Datei im Spiel?** Dann in `sw.js` in die Liste `DATEIEN` eintragen, sonst fehlt sie beim ersten Start ohne Internet
+- Alle Projekte auf wordenbeck.github.io teilen sich einen Speicher. Lochfrass fasst nur Fächer an, deren Name mit `lochfrass-` beginnt
+
 ## Stand
 | Phase | Inhalt | Status |
 |---|---|---|
 | 0–1c | Prototyp, Comic-Grafik, Modi, Combo, Sound, Autoverkehr, Siegerpodest | ✅ |
 | 2 | Echte Physik, Etagen-Häuser, Spielerprofile, Avatare, schnelleres Wachstum | ✅ |
 | 3 | Welten 2–5 mit eigenem Endboss, Gegner-Bremse, Wachstum je Welt abgestimmt | ✅ |
-| 3b | Detail-Runde: Häuser, Bäume, Leute, Bänke, Laternen, Mülleimer und Böden in allen Welten feiner, dazu Fahrzeuge und Kleinkram der Vorstadt | ✅ |
-| 3c | Eigene Dinge der anderen Welten genauso verfeinern (Boote, Traktoren, Fahrgeschäfte, Mondmodule …) | offen |
-| 4 | Spielgefühl am iPad prüfen: Tempo, Steuerung, Performance der neuen Welten | als Nächstes |
-| 5 | PWA: offline spielbar (Manifest + Icon ✅, Service Worker fehlt) | offen |
+| 3b | Detail-Runde: Häuser, Bäume, Leute, Böden in allen Welten feiner, dazu Fahrzeuge und Kleinkram der Vorstadt | ✅ |
+| 3c | Eigene Dinge der anderen Welten genauso fein (Boote, Traktoren, Fahrgeschäfte, Mondmodule …) | ✅ 23.12. |
+| 5 | Offline spielbar, neue Versionen kommen von selbst | ✅ 23.12. |
+| 6 | Neues Zeichnen, Verkehr mit Ampeln und Vorfahrt, Pause, Finale, Menü mit Bildern, freie Sicht | ✅ 23.12. |
+| 4 | Spielgefühl am iPad prüfen: Tempo, Steuerung, Ton | als Nächstes, macht Thomas |
+
+Geprüft am 23.12. am Mac mit Chrome und mit der Safari-Technik (WebKit), mit simulierten Fingern und in den Bildgrößen von iPad und Handy. Auf einem echten iPad noch nicht.
 
 ## Testen
-Lokal: Server „lochfrass“ aus `.claude/launch.json` (Port 8060). In der Browser-Konsole:
+Lokal: Server „lochfrass“ aus `.claude/launch.json` (Port 8060). Der Offline-Helfer ist dort aus, damit Änderungen sofort zu sehen sind. Mit `?sw` hinter der Adresse lässt er sich einschalten.
+
+In der Browser-Konsole:
 - `__lf.mode('solo')` oder `__lf.mode('battle', 'schwer')` wählt Modus und Schwierigkeit
 - `__lf.ap(0.8, 0.8)` lässt den Autopilot wie einen durchschnittlichen Menschen spielen (Tempo, Klugheit)
 - `__lf.sim(120, true)` spielt eine Runde im Schnelldurchlauf und meldet, wann welche Stufe erreicht wurde
+- `__lf.view(x, z, radius)` setzt Loch und Kamera sofort an eine Stelle, gut für Vergleichsbilder
 - Welt wechseln: im Profil (`lochfrass-p-<id>`) das Feld `world` setzen und neu laden
 
-Achtung: Testrunden speichern Punkte und Sterne im Browser. Danach die `lochfrass-`-Einträge im localStorage löschen.
+Achtung: Testrunden speichern Punkte und Sterne im Browser. Deshalb mit einem eigenen Testprofil spielen und danach nur dieses über „Spieler löschen“ entfernen. Die anderen `lochfrass-`-Einträge im localStorage sind echte Spielstände.

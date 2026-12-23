@@ -1,7 +1,7 @@
 // Lochfrass! – Mehr Details: Garten, Spielplatz, Café, Straßenmöbel, Fahrzeuge, Hunde und Boden-Schmuck
 // Alles im eigenen Comic-Look. Kleine Dinge aus einfachen Formen (wenige Dreiecke), damit es auf dem iPad flüssig bleibt.
 import { INK, R, LR, pick, rnd, P, GE, build, add, cBox, cCyl, cBall, cCone, C, shade, walkState, wheels, lpick, chance, bodenTeile,
-  legs, nick, nickZ, wedel, schaukel, ampel, rad, gl, leucht, nass, zart, stripes } from './kit.js';
+  legs, nick, nickZ, wedel, schaukel, ampel, leucht, nass, zart, stripes } from './kit.js';
 
 const FLOWERS = ['#ff7ac6', '#ffd23f', '#ff5a4e', '#ffffff', '#9b6bff'];
 const BRIGHT = ['#ff5a4e', '#4f8bff', '#ffd23f', '#2fd3b9', '#ff7ac6', '#ff8a3d'];
@@ -11,7 +11,6 @@ const BRIGHT = ['#ff5a4e', '#4f8bff', '#ffd23f', '#2fd3b9', '#ff7ac6', '#ff8a3d'
 // (kostet fast nichts) und wird über dem Loch nicht gezeichnet, genau wie der Boden.
 const decoParts = [];
 export const decoFlat = (hex, x, z, w, d, ry = 0, y = 0.035) => decoParts.push(P(GE.box, hex, x, y, z, w, 0.03, d, 0, ry, 0));
-export const decoDisc = (hex, x, z, r, y = 0.04) => decoParts.push(P(GE.cylLo, hex, x, y, z, r, 0.03, r));
 export function flowerBed(x, z, w, d, ry = 0) {   // Beet: Erde mit Holzrand, Blüten mit fünf Blättern und Blattgrün
   const c = Math.cos(ry), s = Math.sin(ry), at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c], n = Math.round(w * d * 2.2);
   decoFlat('#7d4a28', x, z, w, d, ry, 0.04);

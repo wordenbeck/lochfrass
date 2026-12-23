@@ -1,7 +1,6 @@
 // Lochfrass! – Welt 1: Vorstadt
 import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, add, cBox, cCyl, cBall, cCone, TEX, flat, umland, roadNet, edgeRing,
-  person, bin, lamp, bench, tree, pine, bush, building, scatter, freeSpot, isFree, blocked, setBoss, canvasTex, toon, C, laneOf, MAT,
-  shade, chance, lpick, teich, wheels, gl, leucht, nass, zart, geparkt, strassenOrdnen, PWall, stripes, hecke, bogen } from './kit.js';
+  person, bin, lamp, bench, tree, pine, bush, building, scatter, freeSpot, isFree, blocked, setBoss, canvasTex, toon, C, laneOf, shade, chance, lpick, teich, wheels, gl, leucht, nass, zart, geparkt, strassenOrdnen, PWall, stripes, hecke, bogen } from './kit.js';
 import { decoFlat, flowerBed, arrow, manhole, flushDeco, garden, parasol, swing, sandbox, slide, seesaw, stall, duck,
   trafficLight, busStop, van, bus, dog } from './props.js';
 

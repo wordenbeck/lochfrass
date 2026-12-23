@@ -4,7 +4,7 @@
 // Befehl (bis zu 4.400 pro Bild). Jetzt liegen alle Dinge hintereinander in wenigen großen Speicherblöcken, je Textur einer.
 // Pro Bild schicken wir nur noch die Liste der sichtbaren Stücke. Wo ein Ding steht, steht in einer kleinen Zahlen-Textur:
 // Bewegt sich etwas, ändern sich nur dort 16 Zahlen.
-import { THREE, scene, INK, MAP, U, RAUSCH, RAND, MAT, loadPart, lineOf, partSize, triColor, rgbOf, clamp, canvasTex, baseOf, gradMap, LINIEN_GLSL } from './kit.js';
+import { THREE, scene, INK, U, RAND, MAT, loadPart, lineOf, partSize, triColor, clamp, canvasTex, baseOf, gradMap, LINIEN_GLSL } from './kit.js';
 
 const DEG = Math.PI / 180;
 

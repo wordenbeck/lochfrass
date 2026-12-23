@@ -1,5 +1,5 @@
 // Lochfrass! – So sieht ein Loch aus: Schacht mit Erdschichten, bunter Rand, Leuchten, Avatar
-import { THREE, scene, NO_OUTLINE, canvasTex, INK } from './kit.js';
+import { THREE, scene, canvasTex, INK } from './kit.js';
 import { makeDeco } from './avatars.js';
 
 export const TIEF = 2.3;   // so viele Loch-Radien tief kann man hineinschauen, darunter ist es schwarz

@@ -1,5 +1,5 @@
 // Lochfrass! – Hauptprogramm: Spieler, Löcher, Gegner, Anzeige, Menüs
-import { THREE, scene, objects, MAP, INK, rand, clamp, getBoss, U } from './kit.js';
+import { THREE, scene, objects, MAP, rand, clamp, getBoss, U } from './kit.js';
 import { camera, renderer, initRender, buildWorld, bossReady, sync, zeichne, resize, tempo, STAT, blocks, aufloesung } from './render.js';
 import { TIEF, lochBauen, lochWeg, lochZeigen, setLook, skinColor, skinCss } from './loch.js';
 import { initEffekte, updateEffekte, puff, puffRing, welle } from './effekte.js';

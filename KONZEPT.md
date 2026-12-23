@@ -32,14 +32,14 @@ Ein Gegner, der schon größer ist als du, wächst langsamer weiter. So bleibt d
 | ~1:05 | 8 | Wohnblöcke |
 | ~1:20 | 9 | Endboss |
 
-Als Messlatte dient der Autopilot im Tempo eines Durchschnittsspielers. Die anderen Welten sind auf dasselbe Tempo abgestimmt (Endboss nach etwa 1:20–1:35). Die genauen Werte stehen in `PLAN.md`.
+Als Messlatte dient der Autopilot im Tempo eines Durchschnittsspielers. Die anderen Welten liegen in derselben Größenordnung (Endboss nach etwa 1:25–1:45). Die genauen Werte stehen in `PLAN.md`.
 
 ## Bewegung und Physik
 - **Lochtempo:** Ein kleines Loch fährt etwa 5,5 Einheiten pro Sekunde, ein großes etwa 13. Die Kamera zoomt mit der Größe heraus.
 - **Echte Physik:** Dinge in Lochnähe werden bewegliche Körper. Sie kippen über die Kante, rollen, verkanten sich und fallen hinein. Hin-und-her-Wackeln löst Verkantetes.
 - **Etagen-Häuser:** Häuser haben 1–3 Etagen, Hotels und Wohnblöcke mehr. Jede Etage bricht einzeln ab und fällt ins Loch.
 - **Endboss:** wackelt, solange das Loch zu klein ist. Passt er hinein, versinkt er senkrecht wie ein Pfahl.
-- **Verkehr:** Autos, Traktoren, Buggys, Rover und Bimmelbahnen fahren auf ihrer Spur, biegen an Kreuzungen ab und wenden am Kartenrand. So rollt ständig Futter durch die Straßen.
+- **Verkehr:** Autos, Traktoren, Buggys, Rover und Bimmelbahnen fahren auf ihrer Spur, halten Abstand, warten an roten Ampeln und beachten an Kreuzungen die Vorfahrt. Leute und Tiere gehen um Hindernisse herum. So kommt ständig Futter vorbei.
 
 ## Feedback
 - **XP-Leiste:** Stufe und XP bis zur nächsten Stufe. Beim Aufstieg erscheint „Stufe N!“.
@@ -49,7 +49,10 @@ Als Messlatte dient der Autopilot im Tempo eines Durchschnittsspielers. Die ande
 - **Combo:** Wer schnell hintereinander frisst, bekommt x2 bis x5 auf die Punkte. Die XP bleiben davon unberührt, damit das Wachstum fair bleibt.
 - **Schluck-Effekte:** Das Loch pulst, große Objekte hinterlassen Staubwolken, bei Häusern, Kills und dem Endboss wackelt die Kamera.
 - **Sound:** wird im Browser erzeugt, es gibt keine Audio-Dateien. Plopp je nach Größe, Rums bei Großem, Fanfare beim Stufenaufstieg, Combo-Töne, Countdown in den letzten 10 Sekunden, Schluss-Jingle. Mit Ton-Knopf zum Ausschalten.
-- **Rundenende:** Podest mit Platz 1–3 und Krone, Sterne, gesammelte Punkte, neu freigeschaltete Skins und Avatare, Knöpfe „Nochmal“ und „Menü“.
+- **Freie Sicht:** Ein Haus, das dein Loch verdecken würde, wird durchsichtig, solange es steht.
+- **Start:** „Los!“, und wer noch keine zwei Runden gespielt hat, bekommt gezeigt, wie man lenkt.
+- **Finale:** Bei „Zeit um!“ halten die Löcher an. Was gerade fällt, zählt noch, auch ein Endboss, der schon versinkt.
+- **Rundenende:** Podest mit Platz 1–3 und Krone, Sterne, die nacheinander aufploppen, gesammelte Punkte, neu freigeschaltete Skins und Avatare, Knöpfe „Nochmal“ und „Menü“. Konfetti gibt es für einen Sieg, drei Sterne oder etwas Freigeschaltetes.
 
 ## Fortschritt
 - **Profile:** Beim Start fragt das Spiel „Wer spielt?“. Jeder Spieler hat eigene Punkte, Sterne und sein eigenes Loch.
@@ -60,15 +63,17 @@ Als Messlatte dient der Autopilot im Tempo eines Durchschnittsspielers. Die ande
 - **5 Welten** mit je eigenem Endboss: Vorstadt (Riesenturm), Sonnenbucht (Leuchtturm), Bauernhof (Windmühle), Rummelplatz (Freifallturm), Mondbasis (Rakete). Alle sind von Anfang an spielbar.
 
 ## Bildschirm (iPad)
-- **oben links:** Zeit, Punkte (im Solo zusätzlich % der Welt), Ton-Knopf, XP-Leiste, Endboss-Leiste
+- **oben links:** Ton-Knopf, Pause-Knopf, Zeit, Punkte (im Solo zusätzlich % der Welt), XP-Leiste, Endboss-Leiste
 - **oben Mitte:** Kill-Meldungen, darunter die Combo
 - **oben rechts:** Rangliste mit Krone
-- **überall:** Daumen-Joystick (Finger auflegen und ziehen)
+- **überall:** Daumen-Joystick (Finger auflegen und ziehen). Mit einem zweiten Finger lassen sich dabei die Knöpfe drücken
+- **Pause:** mit dem Knopf oder von selbst, wenn die App in den Hintergrund geht
+- **Menü:** Bilder der fünf Welten, Modus, Schwierigkeit und Sterne auf einen Blick
 
 ## Technik
-`index.html` plus JS-Module, Three.js und die Physik-Engine Rapier über CDN, Web Audio, localStorage, Hosting auf GitHub Pages. Laufende Kosten: 0 €.
+`index.html` plus JS-Module, Three.js und die Physik-Engine Rapier (liegen beide im Ordner `vendor/`), Web Audio, localStorage, Hosting auf GitHub Pages. Nach dem ersten Start läuft das Spiel auch ohne Internet. Laufende Kosten: 0 €.
 
-Module: `main.js` (Spielablauf, Kamera, Menüs), `physics.js`, `kit.js` (Baukasten: Häuser mit Fenster-, Laden- und Ziegel-Texturen, Bäume, Leute, Boden-Texturen …), `props.js` (Details: Garten, Spielplatz, Café, Ampel, Bushaltestelle, Lieferwagen, Bus, Hund, Boden-Schmuck), `avatars.js`, `kamera.js` (Kamera-Regler, nur mit `?kamera`), `world-<id>.js` (je eine Welt).
+Module: `main.js` (Spielablauf, Kamera, Menüs), `render.js` (Zeichnen, Licht, Schatten, Konturlinien), `loch.js` (das Loch mit Erdschichten und Rand), `effekte.js` (Staubwolken, Welle beim Stufenaufstieg), `leben.js` (Leute, Tiere und Verkehr), `physics.js`, `kit.js` (Baukasten: Häuser mit Fenster-, Laden- und Ziegel-Texturen, Bäume, Leute, Boden-Texturen …), `props.js` (Details: Garten, Spielplatz, Café, Ampel, Bushaltestelle, Lieferwagen, Bus, Hund, Boden-Schmuck), `avatars.js`, `kamera.js` (Kamera-Regler, nur mit `?kamera`), `world-<id>.js` (je eine Welt). Dazu `sw.js` (Offline-Helfer) und `bilder/` (Bilder der Welten für Menü und Weltwechsel).
 
 ## Bewusst weggelassen
 - **Echter Mehrspieler:** bräuchte einen Server, und der kostet. Das Original setzt ebenfalls auf Bots.

@@ -12,7 +12,7 @@ Live: https://wordenbeck.github.io/lochfrass/
 - Startplatz: jede Runde woanders. `startPlatz()` sucht eine Stelle neben der Straße mit mindestens 6 kleinen Dingen in Reichweite, ohne Haus vor der Kamera und nie zweimal hintereinander im selben Block
 - Spielerprofile: „Wer spielt?“ beim Start, jeder hat eigene Punkte, Sterne und eigenes Loch. Alte Spielstände wurden zu „Spieler 1“
 - Jede Welt hat einen Endboss, den nur der Spieler schlucken kann (+1.500 Punkte). Er versinkt senkrecht im Loch
-- Echte Physik (Rapier): Dinge kippen über die Lochkante, verkanten sich und fallen hinein. Häuser haben 1–3 Etagen (Hochhäuser mehr), die einzeln abbrechen
+- Echte Physik (Rapier): Dinge kippen über die Lochkante, verkanten sich und fallen hinein. Häuser haben 1–3 Etagen (Hochhäuser mehr). Ein Haus fällt ganz hinein oder bleibt ganz stehen: Es zählt die Größe des größten Teils
 - Schwierigkeit wählbar (Leicht / Normal / Schwer). Gegner starten langsam und werden über eine Anlaufzeit schneller und schlauer
 - Look: Comic (Cel-Shading, dunkle Konturlinien, kräftige Farben, runde Formen)
 - Details: „Detaillierter“ heißt, dass die vorhandenen Dinge feiner gebaut sind. Zusätzliche Dinge stehen keine herum. Seit dem 23.12. gilt das für alle fünf Welten: Räder drehen sich, Leute und Tiere bewegen die Beine, Laub, Fahnen und Strandhafer wiegen sich im Wind, Wasser hat Ufer, Schaum und Wellen, Lampen und Schilder leuchten
@@ -49,62 +49,78 @@ Gegner wachsen nach demselben Fahrplan wie du, jeder mit eigenem Rückstand (`ve
 
 - Bremse: Ein Gegner, der schon größer ist als du, wächst nur noch mit diesem Anteil weiter. Für den Rivalen gilt sie nicht, dafür wird er stark gebremst, sobald er mehr als 1,6-mal so groß ist wie du
 - Jagd: Nach ein paar Sekunden geht dem Jäger die Puste aus. Er wird langsam, schnauft und lässt dich eine Weile in Ruhe
-- **Geschluckt worden?** Du verlierst eine Stufe (auf Schwer zwei), wächst bis zu deiner alten Größe doppelt so schnell und hast Schonzeit (20 / 16 / 9 s). Danach ist der Rivale satt und jagt dich nicht mehr gezielt (auf Schwer erst nach dem zweiten Mal)
+- Gegner in der Nähe, die gerade nicht im Bild sind, schauen als Gesicht vom Bildrand herein: grün umrandet als Beute, rot und pulsierend als Gefahr (`randZeigen` in `main.js`)
+- **Geschluckt worden?** Die Kamera bleibt beim Fresser, bis du wieder auftauchst. Der neue Platz liegt frei, weit weg von den anderen und neben etwas Fressbarem (`spawn`). Du verlierst eine Stufe (auf Schwer zwei), wächst bis zu deiner alten Größe doppelt so schnell und hast Schonzeit (20 / 16 / 9 s). Danach ist der Rivale satt und jagt dich nicht mehr gezielt (auf Schwer erst nach dem zweiten Mal)
 - Ein Loch schluckt ein anderes, wenn es mindestens 1,2-mal so groß ist (`SCHLUCKT`)
 
 ## Sterne
 - Klassik: Punkte als Vielfaches des Weltwerts, die Punkte enthalten den Combo-Faktor. Leicht 0,15 / 0,6 / 1,6 · Normal 0,35 / 0,9 / 1,5 · Schwer 0,3 / 0,8 / 1,25
-- Solo: 10 / 40 / 70 % der Welt (nach Wert). Der Autopilot schafft schwach 8 %, mittel 39 %, stark 61 %
+- Solo: 10 / 35 / 60 % der Welt (nach Wert). Der Autopilot schafft schwach 11 %, mittel 38 %, stark 66 %, ein nachgestellter Neuling 28 bis 46 %
 - Battle: ★ unter den Top 2 · ★★ Sieg · ★★★ Sieg mit mindestens 2 eigenen Kills
 - Bestwerte von vor dem 23.12. entstanden nach den alten Punkteregeln (bis zum Fünffachen der heutigen Punkte). Sie bleiben im Profil (`bestAlt`) und stehen klein daneben, neue Rekorde beginnen von vorn
 - Die Ergebniskarte zeigt immer zwei nächste Ziele mit Balken: den nächsten Stern (oder die nächste Aufgabe) und die nächste Farbe oder den nächsten Avatar
 
-Eingemessen mit dem Autopilot in drei Stärken, alle fünf Welten zusammen (23.12.). Die Zahl ist der mittlere Punktestand als Vielfaches des Weltwerts:
+Eingemessen am 24.12. mit dem Autopilot in drei Stärken (je 20 Runden, alle fünf Welten) und mit zwei nachgestellten Menschen, die mit dem Finger steuern: Das **Kind** fährt auf auffällige Dinge zu, auch auf zu große, der **Neuling** ist ein Erwachsener in den ersten Runden. Die Zahl ist der mittlere Punktestand als Vielfaches des Weltwerts:
 
-| | schwach (0.6) | mittel (0.8) | stark (1.0) |
-|---|---|---|---|
-| Leicht | 0,12 | 0,62 | 1,64 |
-| Normal | 0,08 | 0,44 | 0,93 |
-| Schwer | 0,04 | 0,37 | 0,99 |
+| | schwach (0.6) | mittel (0.8) | stark (1.0) | Kind | Neuling |
+|---|---|---|---|---|---|
+| Leicht | 0,40 | 0,90 | 2,22 | 1,2 | 1,6 |
+| Normal | 0,35 | 0,83 | 1,67 | 1,0 | 1,2 |
+| Schwer | 0,24 | 0,68 | 1,51 | 0,6 | 1,0 |
+
+Auf Normal holt das Kind also ein bis zwei Sterne, der Neuling meistens zwei.
 
 ## Stufen
-Neun Stufen, jede macht das Loch um etwa denselben Faktor größer und schaltet eine neue Sorte Dinge frei. Gut ein Drittel des Wachstums kommt schon beim Fressen, der Rest als Schub beim Aufstieg (`UNTERWEGS`). Nach der letzten Stufe wächst es noch um höchstens 30 %.
+Neun Stufen, jede macht das Loch um etwa denselben Faktor größer und schaltet eine neue Sorte Dinge frei. Gut ein Drittel des Wachstums kommt schon beim Fressen, der Rest als Schub beim Aufstieg (`UNTERWEGS`). Nach der letzten Stufe wächst es noch um höchstens 45 % (`ZULETZT`).
 
 | Stufe | Name | Radius | geplant ab | In der Vorstadt passt jetzt hinein |
 |---|---|---|---|---|
 | 1 | Mauseloch | 0,60 | 0 s | Kleinkram, Laternen, Menschen |
-| 2 | Gully | 0,82 | 8 s | kleine Büsche |
-| 3 | Kaninchenbau | 1,10 | 17 s | große Büsche |
-| 4 | Schlagloch | 1,60 | 27 s | Autos |
-| 5 | Krater | 2,25 | 38 s | Bäume und Busse |
-| 6 | Schacht | 3,20 | 50 s | Brunnen und Gartenhäuser |
-| 7 | Schlund | 4,95 | 63 s | Häuser |
-| 8 | Abgrund | 7,75 | 77 s | Wohnblöcke |
-| 9 | Schwarzes Loch | 10,55 | 91 s | der Endboss |
+| 2 | Gully | 0,82 | 14 s | Bänke und kleine Büsche |
+| 3 | Kaninchenbau | 1,10 | 27 s | große Büsche |
+| 4 | Schlagloch | 1,60 | 39 s | Autos |
+| 5 | Krater | 2,25 | 50 s | Bäume und Busse |
+| 6 | Schacht | 3,20 | 61 s | Brunnen und Gartenhäuser |
+| 7 | Schlund | 4,95 | 72 s | Häuser |
+| 8 | Abgrund | 7,75 | 83 s | große Häuser |
+| 9 | Schwarzes Loch | 10,55 | 94 s | der Endboss |
+
+- **Neues passt immer genau ab dem Aufstieg.** Was erst mitten in einer Stufe hineinpassen würde, wartet auf die nächste (`KNAPP` in `main.js`). Jede Stufe bringt in jeder Welt mindestens 14 neue Dinge. Häuser mit drei Stockwerken zählen in Vorstadt und Bucht als große Häuser (`hoch` in `env`)
+- Beim Aufstieg hüpft alles, was jetzt neu hineinpasst, einmal hoch, als Welle vom Loch nach außen (`aufhuepfen`)
 
 XP, die jede Stufe braucht (`env.xp`), je Welt eingemessen:
 
 | Welt | 1→2 | 2→3 | 3→4 | 4→5 | 5→6 | 6→7 | 7→8 | 8→9 |
 |---|---|---|---|---|---|---|---|---|
-| Vorstadt | 11 | 24 | 26 | 60 | 95 | 160 | 300 | 500 |
-| Sonnenbucht | 9 | 20 | 20 | 60 | 110 | 130 | 290 | 600 |
-| Bauernhof | 9 | 17 | 40 | 55 | 100 | 150 | 250 | 500 |
-| Rummelplatz | 9 | 20 | 30 | 55 | 130 | 160 | 230 | 450 |
-| Mondbasis | 7 | 15 | 24 | 60 | 120 | 160 | 280 | 600 |
+| Vorstadt | 17 | 20 | 25 | 55 | 85 | 150 | 230 | 450 |
+| Sonnenbucht | 17 | 16 | 22 | 55 | 85 | 120 | 200 | 500 |
+| Bauernhof | 13 | 23 | 30 | 55 | 85 | 110 | 210 | 360 |
+| Rummelplatz | 16 | 20 | 28 | 50 | 90 | 120 | 170 | 400 |
+| Mondbasis | 16 | 18 | 25 | 60 | 85 | 120 | 200 | 500 |
 
 - **Fahrplan** (`FAHRPLAN`): Wer hinterherhinkt, wächst pro Bissen etwas mehr (bis zum Doppelten). So kommen auch Jüngere zu den großen Häusern
 - Lochtempo = 5 + 0,75 · Radius
-- Gemessen (Autopilot 0.8, Klassik, Normal, je 6 Runden): Stufe 2 nach 7–11 s, Stufe 5 nach 41–51 s, Stufe 9 nach 93–104 s, Endboss geschluckt nach 106–118 s in 23 von 30 Runden. Vor dem 23.12. waren die Stufen 2–5 nach 17 s durch und Stufe 9 nach 75–90 s
+- Gemessen (Autopilot 0.8, Klassik, Normal, je 4 Runden): Stufe 2 nach 13–17 s, Stufe 5 nach 48–62 s, Stufe 9 nach 97–105 s, Endboss geschluckt nach 106–114 s in 18 von 20 Runden. Das nachgestellte Kind und der Neuling schlucken ihn in 30 von 30 Runden nach 85–113 s, wenn sie dem Pfeil folgen
+- Zum Vergleich: Im Original dauert die erste Stufe in einer gefilmten Runde rund 28 s, die nächsten je etwa 20 s. Bis zum 23.12. war es hier umgekehrt, die erste Stufe war nach 8 s vorbei
 
 ## Punkte und Combo
 - Ein Ding bringt seinen Wert mal Combo. Zum Zählen muss es mindestens 12 % so groß sein wie das Loch, Krümel verlängern nur ein bisschen die Zeit
 - ×2 ab 5, ×3 ab 12, ×4 ab 20, ×5 ab 30 Bissen in Folge. Je höher die Combo, desto schneller muss der nächste kommen (1,6 s am Anfang, 1,05 s bei ×5). Der Balken unter der Combo zeigt, wie viel Zeit noch bleibt. Gegner bekommen höchstens ×2
+- Dazu gibt es feste Belohnungen: 50 Punkte mal Stufe für jede Stufe, die du zum ersten Mal erreichst, und 250 / 500 / 1.000 / 3.000 Punkte für 25 / 50 / 75 / 100 % der Welt
+- Ein anderes Loch bringt 100 Punkte plus die Hälfte seiner XP, beim Doppel-Kill 50 mehr
 - Krümel werden 0,4 s gesammelt und erscheinen als eine Zahl am Rand, ein ordentlicher Bissen bekommt sofort eine große
 
-## Das lebendige Loch (`js/loch.js`, `js/gesicht.js`)
-- Der Rand ist ein elastischer Ring aus sechs gedämpften Federn: Er atmet, streckt sich beim Fahren, reckt sich nach Futter, schwabbelt nach jedem Bissen und zittert vor Gefahr. Die Physik rechnet immer mit dem runden Loch, gewackelt wird nur im Bild
-- Augen auf jedem Loch: schauen auf Gefahr, Beute oder Futter, blinzeln, sehen sich im Stand um, freuen sich nach großen Bissen. Alles malt der Grafikchip, ein Gesicht kostet einen Zeichenbefehl
+## Das lebendige Loch (`js/loch.js`, `js/mund.js`, `js/gesicht.js`)
+- Das Loch ist ein Maul mit Lippen, Zähnen und Zunge. Nach einem ordentlichen Bissen geht es zu, kaut mit vollen Backen, schluckt und leckt sich die Lippen. Krümel fliegen in der Farbe des Gefressenen, nach Riesenbissen rülpst es. Leute und Tiere rutschen am Stück hinunter
+- Beim Kauen schließt sich nur der innere Rand, der äußere bleibt stehen: So siehst du immer, wie groß das Loch ist. Der Mund ist 12–15 % der Zeit zu. Die Physik rechnet immer mit dem runden, offenen Loch
+- **Zunge:** Sie schnappt sich kleine Dinge neben dem Loch. Wer ein paar Sekunden nichts gefressen hat, wird hungrig und kommt mit ihr weiter (`locken`, `angeln`, `reichweite` in `physics.js`)
+- Was gerade noch zu groß ist, wird angenagt und wackelt dabei
+- **Loch frisst Loch:** Das kleinere rutscht zur Mitte, reißt die Augen auf, fällt hinein und wird gekaut (`lochOpfer`)
+- Der Rand ist ein elastischer Ring aus sechs gedämpften Federn: Er atmet, streckt sich beim Fahren, reckt sich nach Futter, schwabbelt nach jedem Bissen und zittert vor Gefahr. Alles bleibt in engen Grenzen, damit die sichtbare Größe stimmt
+- Augen auf jedem Loch: schauen auf Gefahr, Beute oder das nächste Futter, das passt, blinzeln, sehen sich im Stand um, freuen sich nach großen Bissen
+- Avatare haben eigene Gebisse (Dino, Hai, Krake, Drache, Monster, Roboter), der Frosch fängt zwischendurch Fliegen. UFO, Vulkan und Schwarzes Loch haben keinen Mund
 - Im Schacht läuft der Bissen als Beule nach unten
+- Beim Start zeigt die Kamera das Loch kurz von Nahem und fährt dann auf die gewohnte Höhe
 
 ## Wie die Welt reagiert (`js/leben.js`)
 - Leute und Tiere, die hineinpassen würden, erschrecken, reißen die Arme hoch und rennen kurz weg. Knapp jeder Fünfte merkt nichts
@@ -112,7 +128,7 @@ XP, die jede Stufe braucht (`env.xp`), je Welt eingemessen:
 - Töne: Menschen, Tiere, Blech und Laub klingen verschieden, die Tonhöhe steigt mit der Combo
 
 ## Physik-Regeln (`js/physics.js`)
-- Beweglich wird nur, was hineinpasst (Schluckgröße bis 1,06-mal Lochradius). Größeres neigt sich nur zum Loch und federt zurück, am stärksten, wenn es fast passt
+- Beweglich wird nur, was hineinpasst (Schluckgröße bis 1,06-mal Lochradius). Bei Häusern zählt das größte Teil (`gross`), damit nie ein halbes Haus im Loch hängt. Das langsamste Haus ist nach 2,1 s verschwunden. Größeres neigt sich nur zum Loch und federt zurück, am stärksten, wenn es fast passt
 - Ist die Mitte über dem Loch und das Ding kippt, ist es gefangen: Es fällt mit dem Loch mit und kann nicht wieder herausspringen. Langes dreht sich kopfüber
 - Nichts fliegt: Tempo nach oben höchstens 1,4 m/s, zur Seite 2,2 m/s plus Eigentempo, dazu eine Grenze fürs Drehen
 - Was schon beim Aufbau ineinandersteckt (Laterne im Dach, Baum an der Wand), darf aneinander vorbei. Sonst würde Rapier es auseinandersprengen
@@ -125,7 +141,7 @@ XP, die jede Stufe braucht (`env.xp`), je Welt eingemessen:
 - Avatare (nach Punkten, gesammelt über alle Runden): Dino 2.000 · Hai 8.000 · Frosch 18.000 · Krake 32.000 · Drache 50.000 · Monster 75.000 · Roboter 105.000 · UFO 140.000 · Vulkan 190.000 · Schwarzes Loch 250.000. Ein mittlerer Spieler sammelt rund 5.000 Punkte pro Runde und hat nach etwa 50 Runden alle. Am 23.12. wurden die Preise halbiert, weil es mit der neuen Combo weniger Punkte gibt
 
 ## Icon
-`icon.svg` (Quelle) → `icon-180/192/512.png` per Headless-Chrome + sips. `manifest.json` für den Homescreen (Vollbild).
+Das Gesicht aus dem Spiel frisst das rote Auto. `icon.svg` (Quelle) → `icon-180/192/512.png` per Headless-Chrome + sips. `manifest.json` für den Homescreen (Vollbild).
 
 ## Wie das Spiel zeichnet (`js/render.js`)
 Früher bekam der Grafikchip für jedes Ding einen eigenen Befehl, bis zu 4.400 pro Bild. Jetzt liegen alle Dinge einer Welt in wenigen großen Speicherblöcken, und pro Bild geht nur noch eine Liste der sichtbaren Stücke hinaus. Gemessen am Mac (23.12.):
@@ -162,9 +178,10 @@ Nach dem ersten Start liegt das ganze Spiel auf dem Gerät und startet auch ohne
 | 5 | Offline spielbar, neue Versionen kommen von selbst | ✅ 23.12. |
 | 6 | Neues Zeichnen, Verkehr mit Ampeln und Vorfahrt, Pause, Finale, Menü mit Bildern, freie Sicht | ✅ 23.12. |
 | 7 | Nach fremder Kritik: gleichmäßige Stufen, Rivale und Finale, ruhige Physik, lebendiges Loch, Combo mit Können, Leute und Autos reagieren, neue Startplätze, nächste Ziele auf der Ergebniskarte | ✅ 23.12. |
+| 8 | Nach der zweiten fremden Kritik und dem Vergleich mit dem Original: Mund, Zunge und Kauen, Loch frisst Loch, ganze Häuser, gleich lange Stufen mit eigenem Futter, Belohnungen, Gegner am Bildrand, neues App-Symbol | ✅ 24.12. |
 | 4 | Spielgefühl am iPad prüfen: Tempo, Steuerung, Ton | als Nächstes, macht Thomas |
 
-Geprüft am 23.12. am Mac mit Chrome und mit der Safari-Technik (WebKit), mit simulierten Fingern und in den Bildgrößen von iPad und Handy. Auf einem echten iPad noch nicht.
+Geprüft am 24.12. am Mac mit Chrome und mit der Safari-Technik (WebKit), mit simulierten Fingern und in den Bildgrößen von iPad und Handy. Auf einem echten iPad noch nicht.
 
 ## Testen
 Lokal: Server „lochfrass“ aus `.claude/launch.json` (Port 8060). Der Offline-Helfer ist dort aus, damit Änderungen sofort zu sehen sind. Mit `?sw` hinter der Adresse lässt er sich einschalten.

@@ -29,7 +29,7 @@ const MODES = {
   solo: { label: 'Solo', desc: 'Ohne Gegner: Schluck in 2 Minuten so viel wie möglich.' },
   battle: { label: 'Battle', desc: 'Wer geschluckt wird, ist raus. Das letzte Loch gewinnt, bei Zeitablauf zählen die Punkte.' },
 };
-const SOLO_STARS = [0.1, 0.4, 0.7];             // Anteil der Welt für 1/2/3 Sterne im Solo-Modus. Der Autopilot schafft schwach 8 %, mittel 39 %, stark 61 %
+const SOLO_STARS = [0.1, 0.35, 0.6];            // Anteil der Welt für 1/2/3 Sterne im Solo-Modus. Der Autopilot schafft schwach 11 %, mittel 38 %, stark 66 %, ein nachgestellter Neuling 28 bis 46 %
 // Schwierigkeit: s0/s1 = Tempo der Gegner am Anfang/Ende der Anlaufzeit (ramp, Sekunden)
 // verzug = wie viele Sekunden die Gegner hinter dem Fahrplan (weiter unten) herwachsen, voraus = so viele Sekunden will der Rivale dir voraus sein (0: kein Rivale)
 // huntDelay = ab wann sie dich im Klassik-Modus jagen, battleHunt = dasselbe im Battle-Modus, jagd/puste = so lange jagen sie, so lange brauchen sie danach Pause

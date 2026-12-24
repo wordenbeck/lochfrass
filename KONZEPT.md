@@ -24,29 +24,32 @@ Jede Runde beginnt an einer anderen Stelle der Welt.
 | Zeit | Stufe | Du frisst jetzt auch … |
 |---|---|---|
 | 0:00 | 1 Mauseloch | Kleinkram, Laternen, Menschen |
-| ~0:09 | 2 Gully | kleine Büsche |
-| ~0:23 | 3 Kaninchenbau | große Büsche |
-| ~0:35 | 4 Schlagloch | Autos |
-| ~0:42 | 5 Krater | Bäume, Busse |
-| ~0:55 | 6 Schacht | Brunnen, Gartenhäuser |
-| ~1:09 | 7 Schlund | Häuser |
-| ~1:21 | 8 Abgrund | Wohnblöcke |
-| ~1:33 | 9 Schwarzes Loch | den Endboss (geschluckt nach etwa 1:46) |
+| ~0:15 | 2 Gully | Bänke, kleine Büsche |
+| ~0:28 | 3 Kaninchenbau | große Büsche |
+| ~0:39 | 4 Schlagloch | Autos |
+| ~0:53 | 5 Krater | Bäume, Busse |
+| ~1:06 | 6 Schacht | Brunnen, Gartenhäuser |
+| ~1:16 | 7 Schlund | Häuser |
+| ~1:27 | 8 Abgrund | große Häuser |
+| ~1:41 | 9 Schwarzes Loch | den Endboss (geschluckt nach etwa 1:52) |
 
-Als Messlatte dient der Autopilot im Tempo eines Durchschnittsspielers. Die anderen Welten liegen in derselben Größenordnung (Endboss nach etwa 1:50–2:00). Wer zurückliegt, wächst pro Bissen etwas schneller, damit auch Jüngere zu den großen Häusern kommen. Die genauen Werte stehen in `PLAN.md`.
+Als Messlatte dient der Autopilot im Tempo eines Durchschnittsspielers. Die anderen Welten liegen in derselben Größenordnung (Endboss nach etwa 1:46–1:54). Wer zurückliegt, wächst pro Bissen etwas schneller, damit auch Jüngere zu den großen Häusern kommen. Die genauen Werte stehen in `PLAN.md`.
 
 ## Bewegung und Physik
 - **Lochtempo:** Ein kleines Loch fährt etwa 5,5 Einheiten pro Sekunde, ein großes etwa 13. Die Kamera zoomt mit der Größe heraus.
 - **Echte Physik:** Was hineinpasst, wird in Lochnähe beweglich, kippt über die Kante und rutscht hinein. Was noch zu groß ist, bleibt stehen und neigt sich nur zum Loch, umso stärker, je näher es am Hineinpassen ist. Nichts springt oder fliegt durch die Gegend.
-- **Etagen-Häuser:** Häuser haben 1–3 Etagen, Hotels und Wohnblöcke mehr. Jede Etage bricht einzeln ab und fällt ins Loch.
+- **Etagen-Häuser:** Häuser haben 1–3 Etagen, Hotels und Wohnblöcke mehr. Ein Haus bleibt ganz stehen, bis es passt. Dann bricht Etage für Etage ab und fällt ins Loch.
 - **Endboss:** wackelt, solange das Loch zu klein ist. Passt er hinein, versinkt er senkrecht wie ein Pfahl.
 - **Verkehr:** Autos, Traktoren, Buggys, Rover und Bimmelbahnen fahren auf ihrer Spur, halten Abstand, warten an roten Ampeln und beachten an Kreuzungen die Vorfahrt. Leute und Tiere gehen um Hindernisse herum. So kommt ständig Futter vorbei.
 - **Die Welt bemerkt dich:** Leute und Tiere erschrecken und rennen ein Stück weg, Autos bremsen und hupen.
 
 ## Feedback
-- **Das Loch lebt:** Es hat Augen, atmet, streckt sich beim Fahren, reckt sich nach dem nächsten Bissen, schwabbelt beim Schlucken und bekommt Angst, wenn ein größeres Loch kommt.
-- **XP-Leiste:** Stufe und XP bis zur nächsten Stufe. Beim Aufstieg erscheint „Stufe N!“ und was jetzt hineinpasst.
-- **Beute oder Gefahr:** Gegnernamen grün = kannst du fressen, rot = kann dich fressen.
+- **Das Loch lebt:** Es ist ein Maul mit Augen, Zähnen und Zunge. Es schaut nach dem nächsten Bissen, reckt sich danach, kaut mit vollen Backen, leckt sich die Lippen, rülpst nach Riesenbissen und bekommt Angst, wenn ein größeres Loch kommt.
+- **Hunger:** Findet es ein paar Sekunden nichts, angelt es sich Kleinkram mit der Zunge. So entsteht auch für Anfänger keine lange Pause.
+- **Loch frisst Loch:** Das kleinere rutscht mit großen Augen hinein und wird gekaut. Wirst du selbst gefressen, bleibt die Kamera beim Fresser, bis du wieder auftauchst.
+- **XP-Leiste:** Stufe und XP bis zur nächsten Stufe. Beim Aufstieg erscheint „Stufe N!“ und was jetzt hineinpasst, und alles Neue in der Nähe hüpft einmal hoch.
+- **Beute oder Gefahr:** Gegnernamen grün = kannst du fressen, rot = kann dich fressen. Ist ein Gegner in der Nähe außerhalb des Bildes, schaut sein Gesicht in derselben Farbe vom Bildrand herein.
+- **Belohnungen:** Punkte für jede neue Stufe und für ein Viertel, die Hälfte, drei Viertel und die ganze Welt.
 - **Krone:** schwebt über dem führenden Loch und steht in der Rangliste.
 - **Kill-Meldungen:** oben rechts unter der Rangliste, zum Beispiel „Mampf hat Krümel geschluckt“. Zwei Kills in 4 Sekunden gelten als Doppel-Kill und bringen +50.
 - **Combo:** Wer schnell hintereinander frisst, bekommt x2 bis x5 auf die Punkte. Krümel zählen für ein großes Loch nicht mit, und je höher die Combo, desto schneller muss der nächste Bissen kommen. Ein Balken zeigt die Zeit. Die XP bleiben davon unberührt, damit das Wachstum fair bleibt.
@@ -77,7 +80,7 @@ Als Messlatte dient der Autopilot im Tempo eines Durchschnittsspielers. Die ande
 ## Technik
 `index.html` plus JS-Module, Three.js und die Physik-Engine Rapier (liegen beide im Ordner `vendor/`), Web Audio, localStorage, Hosting auf GitHub Pages. Nach dem ersten Start läuft das Spiel auch ohne Internet. Laufende Kosten: 0 €.
 
-Module: `main.js` (Spielablauf, Kamera, Menüs), `render.js` (Zeichnen, Licht, Schatten, Konturlinien), `loch.js` (das Loch mit Erdschichten und elastischem Rand), `gesicht.js` (Augen), `effekte.js` (Staubwolken, Welle beim Stufenaufstieg), `leben.js` (Leute, Tiere und Verkehr), `physics.js`, `kit.js` (Baukasten: Häuser mit Fenster-, Laden- und Ziegel-Texturen, Bäume, Leute, Boden-Texturen …), `props.js` (Details: Garten, Spielplatz, Café, Ampel, Bushaltestelle, Lieferwagen, Bus, Hund, Boden-Schmuck), `avatars.js`, `kamera.js` (Kamera-Regler, nur mit `?kamera`), `world-<id>.js` (je eine Welt). Dazu `sw.js` (Offline-Helfer) und `bilder/` (Bilder der Welten für Menü und Weltwechsel).
+Module: `main.js` (Spielablauf, Kamera, Menüs), `render.js` (Zeichnen, Licht, Schatten, Konturlinien), `loch.js` (das Loch mit Erdschichten und elastischem Rand), `mund.js` (Lippen, Zähne, Zunge, Kauen), `gesicht.js` (Augen), `effekte.js` (Staubwolken, Welle beim Stufenaufstieg), `leben.js` (Leute, Tiere und Verkehr), `physics.js`, `kit.js` (Baukasten: Häuser mit Fenster-, Laden- und Ziegel-Texturen, Bäume, Leute, Boden-Texturen …), `props.js` (Details: Garten, Spielplatz, Café, Ampel, Bushaltestelle, Lieferwagen, Bus, Hund, Boden-Schmuck), `avatars.js`, `kamera.js` (Kamera-Regler, nur mit `?kamera`), `world-<id>.js` (je eine Welt). Dazu `sw.js` (Offline-Helfer) und `bilder/` (Bilder der Welten für Menü und Weltwechsel).
 
 ## Bewusst weggelassen
 - **Echter Mehrspieler:** bräuchte einen Server, und der kostet. Das Original setzt ebenfalls auf Bots.

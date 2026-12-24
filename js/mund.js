@@ -96,7 +96,6 @@ export function zaehneBauen(liste, u, farbe = '#ffffff') {
 export const MILCHZAEHNE = [{ a: -105, b: 0.13, l: 0.34 }, { a: -76, b: 0.13, l: 0.31 }, { a: 60, b: 0.08, l: 0.2, auf: -48, zu: 40 }, { a: 116, b: 0.08, l: 0.18, auf: -48, zu: 40 }];
 
 // ================= Zunge =================
-const misch = (a, b, t) => a + (b - a) * t;
 // Ein weicher Schlauch entlang einer Kurve aus vier Punkten (uZ): hinten im Schlund, Rücken, Bogen, Spitze. Oben läuft eine Furche entlang.
 const ZL = 18, ZQ = 14, zungenGeo = (() => {
   const n = (ZL + 1) * (ZQ + 1), pos = new Float32Array(n * 6), h = new Float32Array(n * 2), idx = [], g = new THREE.BufferGeometry();
@@ -177,8 +176,8 @@ export function mundLeben(h, dt, t) {
   else if (h.ruheT > 3.5) { const g = (h.ruheT - 3.5) % 7; if (g < 1.6) { zr = 1.36; zy = 0.03 + 0.03 * Math.sin(t * 9); zb = 0.5; za = 1.5708 + (h.idx % 2 ? 0.7 : -0.7); } }   // steht herum: streckt die Zunge raus
   const n = Math.max(1, Math.ceil(dt / 0.012)); for (let i = 0; i < n; i++) { feder(z, 'a', za, w, d, dt / n); feder(z, 'r', zr, w, d, dt / n); feder(z, 'y', zy, w * 0.8, d * 0.8, dt / n); feder(z, 'b', zb, w, d, dt / n); }
   h.uMund.value.set(m.zu, m.kiefer, m.laune, m.rund); h.uBacke.value.set(m.bl, m.br); h.uWeg.value = m.weg; if (!h.zunge) return;
-  const Z = h.zunge.userData.Z, c = Math.cos(z.a), s = Math.sin(z.a), P = Z.uZ.value, weit = clamp((z.r - 1.15) / 0.9, 0, 1), ein = misch(z.r * 0.1, 0.35, weit);   // weit: Eine lange Zunge steigt erst steil auf, damit sie über die Lippe kommt
-  P[0].set(0, -1.2, -0.15); P[1].set(c * ein + m.kiefer * (1 - weit), misch(-0.42 + Math.min(0, z.b + 0.14), 1.1, weit), s * ein - 0.08 * (1 - weit)); P[2].set(c * z.r * 0.62, z.b, s * z.r * 0.62); P[3].set(c * z.r, z.y, s * z.r); Z.uQuer.value.set(s, -c);
+  const Z = h.zunge.userData.Z, c = Math.cos(z.a), s = Math.sin(z.a), P = Z.uZ.value, weit = clamp((z.r - 1.15) / 0.9, 0, 1), ein = gleite(z.r * 0.1, 0.35, weit);   // weit: Eine lange Zunge steigt erst steil auf, damit sie über die Lippe kommt
+  P[0].set(0, -1.2, -0.15); P[1].set(c * ein + m.kiefer * (1 - weit), gleite(-0.42 + Math.min(0, z.b + 0.14), 1.1, weit), s * ein - 0.08 * (1 - weit)); P[2].set(c * z.r * 0.62, z.b, s * z.r * 0.62); P[3].set(c * z.r, z.y, s * z.r); Z.uQuer.value.set(s, -c);
   Z.uBreit.value.set(0.33 - 0.12 * clamp(z.r - 0.8, 0, 1) - 0.05 * clamp((z.r - 2) / 2, 0, 1), 0.115);
 }
 export function lecken(m) { m.leckT = 0.85; m.leckD = -m.leckD; m.leckWann = 4 + Math.random() * 5; }

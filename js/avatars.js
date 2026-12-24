@@ -4,29 +4,32 @@ import { THREE, P, GE, build, INK, canvasTex, NO_OUTLINE } from './kit.js';
 import { avatarMesh } from './render.js';
 import { augenBauen } from './gesicht.js';
 
+// Gebiss je Avatar (gebaut in mund.js). kranz: n Zähne rundherum, ohne = Lücke oben in Grad nach beiden Seiten. Oben beißen sie beim Kauen über die Unterlippe, unten verschwinden sie im Mund.
+const kranz = (n, o, ohne = 0, f = 0) => Array.from({ length: n }, (_, i) => { const d = ((i + f) / n * 360 + 180) % 360 - 180, oben = Math.abs(d) < 90; return { d, a: d - 90, auf: 14, zu: oben ? -10 : 55, ...o }; }).filter(z => Math.abs(z.d) >= ohne);
+const ohneMund = { mund: false, zaehne: null };
 export const AVATARS = [
-  { id: 'dino', name: 'Dino', emoji: '🦖', pts: 2000, cols: ['#4cc552', '#3aa346', '#4cc552', '#2f8f3a'] },
-  { id: 'hai', name: 'Hai', emoji: '🦈', pts: 8000, cols: ['#6f92ad', '#9bbcd3'] },
-  { id: 'frosch', name: 'Frosch', emoji: '🐸', pts: 18000, cols: ['#7ed957', '#5cb83f'] },
-  { id: 'krake', name: 'Krake', emoji: '🐙', pts: 32000, cols: ['#b05cff', '#d391ff'] },
-  { id: 'drache', name: 'Drache', emoji: '🐉', pts: 50000, cols: ['#e63946', '#9d1b28', '#e63946', '#ff8a3d'] },
-  { id: 'monster', name: 'Monster', emoji: '👾', pts: 75000, cols: ['#7b5cff', '#a58bff'] },
-  { id: 'robo', name: 'Roboter', emoji: '🤖', pts: 105000, cols: ['#b8c0cf', '#7d8799'], spin: 0.4 },
-  { id: 'ufo', name: 'UFO', emoji: '🛸', pts: 140000, cols: ['#c9d1e0', '#39e58c', '#c9d1e0', '#9b6bff'], spin: 1.2 },
-  { id: 'vulkan', name: 'Vulkan', emoji: '🌋', pts: 190000, cols: ['#ff5a1f', '#ffb000'], spin: 0.5, pulse: true },
-  { id: 'schwarz', name: 'Schwarzes Loch', emoji: '🌀', pts: 250000, cols: ['#ffb347', '#fff1c1', '#ff7b00'], spin: 2, pulse: true },
+  { id: 'dino', name: 'Dino', emoji: '🦖', pts: 2000, cols: ['#4cc552', '#3aa346', '#4cc552', '#2f8f3a'], gebiss: { zaehne: kranz(16, { b: 0.062, l: 0.24, spitz: 0.8 }, 20, 0.5) } },
+  { id: 'hai', name: 'Hai', emoji: '🦈', pts: 8000, cols: ['#6f92ad', '#9bbcd3'],
+    gebiss: { zaehne: [...kranz(20, { b: 0.066, l: 0.25, spitz: 0.85, auf: 6 }), ...kranz(20, { b: 0.05, l: 0.2, spitz: 0.85, auf: 46, zu: 60 }, 0, 0.5)] } },
+  { id: 'frosch', name: 'Frosch', emoji: '🐸', pts: 18000, cols: ['#7ed957', '#5cb83f'], gebiss: { zaehne: null, frosch: true } },
+  { id: 'krake', name: 'Krake', emoji: '🐙', pts: 32000, cols: ['#b05cff', '#d391ff'], gebiss: { zaehne: null, zunge: '#ff8fc7' } },
+  { id: 'drache', name: 'Drache', emoji: '🐉', pts: 50000, cols: ['#e63946', '#9d1b28', '#e63946', '#ff8a3d'],
+    gebiss: { zaehne: [...kranz(14, { b: 0.062, l: 0.2, spitz: 0.8 }, 40, 0.5), { a: -113, b: 0.08, l: 0.42, spitz: 0.85, auf: 40 }, { a: -67, b: 0.08, l: 0.42, spitz: 0.85, auf: 40 }], farbe: '#fff6d6', zunge: '#ff8a3d' } },
+  { id: 'monster', name: 'Monster', emoji: '👾', pts: 75000, cols: ['#7b5cff', '#a58bff'],
+    gebiss: { zaehne: [{ a: 68, b: 0.1, l: 0.42, spitz: 0.75, auf: -46, zu: -58 }, { a: 112, b: 0.1, l: 0.42, spitz: 0.75, auf: -46, zu: -58 }, { a: -118, b: 0.08, l: 0.18 }, { a: -96, b: 0.1, l: 0.24 }, { a: -66, b: 0.07, l: 0.16 }], zunge: '#8be05a' } },
+  { id: 'robo', name: 'Roboter', emoji: '🤖', pts: 105000, cols: ['#b8c0cf', '#7d8799'], spin: 0.4,
+    gebiss: { zaehne: kranz(24, { b: 0.055, l: 0.2, spitz: 0.9, auf: 4, zu: 4 }), farbe: '#dfe4ec', zunge: null } },
+  { id: 'ufo', name: 'UFO', emoji: '🛸', pts: 140000, cols: ['#c9d1e0', '#39e58c', '#c9d1e0', '#9b6bff'], spin: 1.2, gebiss: ohneMund },
+  { id: 'vulkan', name: 'Vulkan', emoji: '🌋', pts: 190000, cols: ['#ff5a1f', '#ffb000'], spin: 0.5, pulse: true, gebiss: ohneMund },
+  { id: 'schwarz', name: 'Schwarzes Loch', emoji: '🌀', pts: 250000, cols: ['#ffb347', '#fff1c1', '#ff7b00'], spin: 2, pulse: true, gebiss: ohneMund },
 ];
 for (const a of AVATARS) a.avatar = true;
 
 const TAU = Math.PI * 2, NORTH = -Math.PI / 2;
 const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
 const basic = (color, o = {}) => { const m = new THREE.MeshBasicMaterial({ color, toneMapped: false, ...o }); m.userData = NO_OUTLINE; return m; };
-// Zahn: Kegel, der zur Lochmitte zeigt
-const tooth = (a, r, y, w, l, col = '#ffffff') => { const [x, z] = at(a, r); return P(GE.cone, col, x, y, z, w, l, w, 0, -a, Math.PI / 2); };
-const teethRing = (parts, n, r, y, w, l, skip = null, off = 0, col) => {
-  for (let i = 0; i < n; i++) { const a = off + i / n * TAU; if (skip && skip(a)) continue; parts.push(tooth(a, r, y, w, l, col)); }
-};
-const isNorth = (a, w = 0.7) => Math.abs(Math.atan2(Math.sin(a - NORTH), Math.cos(a - NORTH))) < w;
+// Hat es gerade etwas geschluckt? 1 = eben erst, nach einer guten halben Sekunde 0. Avatare ohne Mund zeigen damit, dass es schmeckt
+const satt = h => h ? Math.max(0, 1 - h.schluckT * 1.6) : 0;
 // Augen: gucken, blinzeln und staunen von selbst (gesicht.js)
 const augen = (farbe, dx, z, y, r, o = {}) => augenBauen(o.drei ? [[-dx, y, z, r, -1], [0, y, z - 0.08, r * 1.25, 1], [dx, y, z, r, 1]] : [[-dx, y, z, r, -1], [dx, y, z, r, 1]], { farbe, ...o });
 const add = (g, parts) => { const m = avatarMesh(build(parts)); g.add(m); return m; };
@@ -36,16 +39,12 @@ export function makeDeco(av) {
   const g = new THREE.Group(), parts = [];
   let anim = () => {}, blick = null;
   if (av.id === 'dino') {
-    teethRing(parts, 16, 0.99, 0.09, 0.06, 0.22, a => isNorth(a, 0.5));
     for (const a of [-2.45, -2.0, NORTH, -1.15, -0.7]) { const [x, z] = at(a, 1.33), hh = a === NORTH ? 0.5 : 0.38;
       parts.push(P(GE.cone, '#ffb000', x, hh / 2, z, 0.13, hh, 0.13)); }
     for (const s of [-1, 1]) parts.push(P(GE.sph, '#3aa346', s * 0.34, 0.16, -1.24, 0.27, 0.22, 0.27));
     add(g, parts);
     blick = augen('#3aa346', 0.34, -1.2, 0.27, 0.2);
   } else if (av.id === 'hai') {
-    teethRing(parts, 22, 0.99, 0.09, 0.055, 0.2);
-    teethRing(parts, 22, 0.9, 0.06, 0.045, 0.15, null, Math.PI / 22);
-    add(g, parts);
     const fin = new THREE.Group(), fm = add(fin, [P(GE.fin, '#6f92ad', 1.42, 0, 0, 0.7, 0.75, 1, 0, Math.PI / 2, 0), P(GE.fin, '#ffffff', 1.42, 0, 0, 0.42, 0.22, 1.25, 0, Math.PI / 2, 0)]);
     void fm; g.add(fin);
     blick = augen('#55768f', 0.5, -1.08, 0.12, 0.17, { pupille: 0.42 });
@@ -54,11 +53,6 @@ export function makeDeco(av) {
     for (const s of [-1, 1]) { parts.push(P(GE.sph, '#6cc84a', s * 0.44, 0.18, -1.12, 0.36, 0.32, 0.36), P(GE.sph, '#ff9fb7', s * 1.12, 0.05, 0.35, 0.22, 0.08, 0.16)); }
     add(g, parts);
     blick = augen('#6cc84a', 0.44, -1.12, 0.36, 0.27);
-    const tongue = new THREE.Group(), tm = add(tongue, [P(GE.box, '#ff6f91', 0, 0, 0.5, 0.16, 0.05, 1), P(GE.sph, '#ff6f91', 0, 0, 1, 0.16, 0.07, 0.16)]);
-    void tm; tongue.position.y = 0.12; tongue.scale.z = 0.001; g.add(tongue);
-    let tt = 2;
-    anim = (t, dt) => { tt -= dt; const k = tt < 0 ? Math.sin(Math.min(1, -tt / 0.35) * Math.PI) : 0;
-      tongue.scale.z = Math.max(0.001, k * 1.9); tongue.visible = k > 0.01; if (tt < -0.35) tt = 2.5 + Math.random() * 2.5; };
   } else if (av.id === 'krake') {
     parts.push(P(GE.sph, '#b05cff', 0, 0.12, -1.38, 0.62, 0.32, 0.42));
     add(g, parts);
@@ -71,7 +65,6 @@ export function makeDeco(av) {
     }
     anim = (t, dt) => { for (const k of arms) { k.arm.rotation.y = -k.a + Math.sin(t * 2.2 + k.ph) * 0.18; k.arm.rotation.x = Math.sin(t * 3 + k.ph) * 0.12; } };
   } else if (av.id === 'drache') {
-    teethRing(parts, 14, 0.99, 0.09, 0.06, 0.2, a => isNorth(a, 0.55), 0, '#fff6d6');
     for (let i = 0; i < 12; i++) { const a = NORTH + 0.75 + i / 11 * (TAU - 1.5), [x, z] = at(a, 1.22);
       parts.push(P(GE.cone, '#7a1420', x, 0.16, z, 0.1, 0.34, 0.1, 0, -a, -0.6)); }
     for (const s of [-1, 1]) { parts.push(P(GE.cone, '#fff1c9', s * 0.38, 0.42, -1.42, 0.1, 0.55, 0.1, -0.6, 0, s * -0.25),
@@ -86,26 +79,22 @@ export function makeDeco(av) {
   } else if (av.id === 'monster') {
     for (let i = 0; i < 44; i++) { const a = i / 44 * TAU + Math.random() * 0.05, r = 1.1 + Math.random() * 0.12, [x, z] = at(a, r), s = 0.1 + Math.random() * 0.08;
       parts.push(P(GE.sphLo, i % 3 ? '#7b5cff' : '#9e85ff', x, s * 0.6, z, s)); }
-    for (const a of [1.25, 1.9]) parts.push(tooth(a, 0.97, 0.1, 0.1, 0.36));
     add(g, parts);
     blick = augen('#7b5cff', 0.42, -1.18, 0.3, 0.19, { drei: true });
   } else if (av.id === 'robo') {
     for (let i = 0; i < 8; i++) { const [x, z] = at(i / 8 * TAU + 0.2, 1.075); parts.push(P(GE.sphLo, '#4b5262', x, 0.1, z, 0.045)); }
     parts.push(P(GE.cylLo, '#4b5262', 0, 0.45, -1.32, 0.03, 0.9, 0.03), P(GE.rbox, '#7d8799', 0, 0.12, -1.25, 0.9, 0.22, 0.3));
     add(g, parts);
-    const saw = new THREE.Group(), sp = [];
-    teethRing(sp, 24, 0.96, 0.08, 0.06, 0.18, null, 0, '#e3e7ee');
-    add(saw, sp); g.add(saw);
     const screen = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 0.05), basic(0x39e5ff)); screen.position.set(0, 0.2, -1.09); g.add(screen);
     const led = new THREE.Mesh(GE.sph, basic(0xff4136)); led.scale.setScalar(0.09); led.position.set(0, 0.95, -1.32); g.add(led);
-    anim = (t, dt) => { saw.rotation.y -= dt * 2.4; led.visible = Math.floor(t * 2.5) % 2 === 0;
+    anim = (t, dt, h) => { h.uSaege.value += dt * (2.4 + 16 * satt(h)); led.visible = Math.floor(t * 2.5) % 2 === 0;
       screen.material.color.setHSL(0.52 + Math.sin(t * 3) * 0.04, 1, 0.6); };
   } else if (av.id === 'ufo') {
     const lights = [];
     for (let i = 0; i < 12; i++) { const [x, z] = at(i / 12 * TAU, 1.1), m = new THREE.Mesh(GE.sph, basic(0xffffff)); m.scale.setScalar(0.065); m.position.set(x, 0.11, z); g.add(m); lights.push(m); }
     const bm = basic(0x5dff9a, { transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 0.7, 1.9, 40, 1, true).translate(0, 0.95, 0), bm); g.add(beam);
-    anim = (t) => { lights.forEach((m, i) => m.material.color.setHSL(((i / 12) + t * 0.6) % 1, 0.9, 0.62)); bm.opacity = 0.14 + Math.sin(t * 4) * 0.07; };
+    let lauf = 0; anim = (t, dt, h) => { const k = satt(h); lauf += dt * (0.6 + 3 * k); lights.forEach((m, i) => m.material.color.setHSL(((i / 12) + lauf) % 1, 0.9, 0.62 + 0.2 * k)); bm.opacity = 0.14 + Math.sin(t * 4) * 0.07 + 0.3 * k; };
   } else if (av.id === 'vulkan') {
     for (let i = 0; i < 18; i++) { const a = i / 18 * TAU + Math.random() * 0.1, [x, z] = at(a, 1.16 + Math.random() * 0.12), s = 0.13 + Math.random() * 0.12;
       parts.push(P(GE.dodec, i % 2 ? '#5a4636' : '#74604c', x, s * 0.55, z, s, s * 0.8, s, Math.random() * 3, Math.random() * 3, 0)); }
@@ -113,9 +102,9 @@ export function makeDeco(av) {
     const lm = basic(0xff7a1a); const lava = new THREE.Mesh(new THREE.RingGeometry(0.84, 1.0, 48).rotateX(-Math.PI / 2), lm); lava.position.y = 0.075; g.add(lava);
     const sparks = [];
     for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(GE.sphLo, basic(0xffb000)); m.scale.setScalar(0.05); g.add(m); sparks.push({ m, t: Math.random(), vx: 0, vz: 0, vy: 0 }); }
-    anim = (t, dt) => { lm.color.setHSL(0.06 + Math.sin(t * 5) * 0.03, 1, 0.55);
-      for (const s of sparks) { s.t -= dt; if (s.t <= 0) { const a = Math.random() * TAU, r = Math.random() * 0.7; s.m.position.set(Math.cos(a) * r, 0.1, Math.sin(a) * r);
-          s.vx = Math.cos(a) * 0.6; s.vz = Math.sin(a) * 0.6; s.vy = 2.2 + Math.random(); s.t = 0.9; }
+    anim = (t, dt, h) => { const k = satt(h); lm.color.setHSL(0.06 + Math.sin(t * 5) * 0.03 + 0.06 * k, 1, 0.55 + 0.25 * k);   // nach jedem Bissen spuckt er Funken
+      for (const s of sparks) { s.t -= dt * (1 + 2.5 * k); if (s.t <= 0) { const a = Math.random() * TAU, r = Math.random() * 0.7; s.m.position.set(Math.cos(a) * r, 0.1, Math.sin(a) * r);
+          s.vx = Math.cos(a) * (0.6 + k); s.vz = Math.sin(a) * (0.6 + k); s.vy = 2.2 + Math.random() + 1.6 * k; s.t = 0.9; }
         s.vy -= 5 * dt; s.m.position.x += s.vx * dt; s.m.position.y += s.vy * dt; s.m.position.z += s.vz * dt; s.m.visible = s.m.position.y > 0; } };
   } else if (av.id === 'schwarz') {
     const tex = canvasTex(256, (x, s) => {
@@ -127,7 +116,7 @@ export function makeDeco(av) {
     const disk = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 4.3).rotateX(-Math.PI / 2), dm); disk.position.y = 0.09; g.add(disk);
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.99, 1.06, 64).rotateX(-Math.PI / 2), basic(0xfff6e0)); ring.position.y = 0.1; g.add(ring);
     const halo = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.035, 8, 64), basic(0xffb347)); halo.rotation.x = Math.PI / 2 - 0.42; halo.position.y = 0.35; g.add(halo);
-    anim = (t, dt) => { disk.rotation.y -= dt * 1.8; halo.rotation.z += dt * 0.5; };
+    anim = (t, dt, h) => { const k = satt(h); disk.rotation.y -= dt * (1.8 + 9 * k); disk.scale.setScalar(1 - 0.16 * Math.sin(k * Math.PI)); halo.rotation.z += dt * (0.5 + 3 * k); };
   }
   return { g, anim, augen: blick };
 }

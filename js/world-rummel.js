@@ -5,8 +5,8 @@ import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, ad
 
 export const env = { sky: ['#5aa8ff', '#ffe3f1'], fog: 0xffe3f1, hemi: [0xffffff, 0xf0c8d8, 1.6], sun: [0xfff0e0, 2.2], gravity: -30, dust: 0xf6e2c0,
   // Stufen: wie viele XP jede Stufe braucht (eingemessen, siehe PLAN.md) und was ab Stufe 2, 3, 4 … neu hineinpasst
-  xp: [9, 20, 30, 55, 130, 160, 230, 450],
-  passt: ['Büsche', 'Autoscooter und Ballons', 'Bimmelbahnen', 'Wohnwagen und Bäume', 'Buden', 'Karussells', 'Zirkuszelte und Riesenräder'],
+  xp: [16, 20, 28, 50, 90, 120, 170, 400],
+  passt: ['Bänke und Büsche', 'Autoscooter und Ballons', 'Bimmelbahnen', 'Wohnwagen und Bäume', 'Buden', 'Karussells', 'Zirkuszelte und Riesenräder'],
   erde: { rand: '#e2cfa6', schichten: ['#bd8f5e', '#9c6b42', '#7d6a5e', '#544c60'], stein: ['#d9c7a8', '#a39a90', '#8b8894'], fund: 'muenze' } };
 
 const HI = Math.PI / 2, GOLD = '#ffd23f', LICHT = '#fff3a8', GRAU = '#aab2c0', DUNKEL = '#3a4152', HOLZ = '#c98a52', CREME = '#fff6e6';
@@ -160,7 +160,7 @@ function booth(x, z, ry = 0) {   // Bude: Dosenwerfen, Losbude oder Imbiss. Stre
     for (let i = 0; i < 3; i++) parts.push(P(GE.perle, i % 2 ? '#ffffff' : '#ff8a3d', -w * 0.3 + i * 0.22, 1.27, 1.1, 0.09)); }
   else if (k < 0.66) { for (let i = 0; i < 3; i++) teddy(parts, pick(['#c98a52', '#ff7ac6', '#ffd23f', '#a8dcf5']), -0.95 + i * 0.85, 1.55, -0.85, 1.05); parts.push(P(GE.box, HOLZ, 0, 1.5, -0.9, w - 0.3, 0.08, 0.6), P(EIMER, '#ff5a4e', -w * 0.25, 1.35, 1.05, 0.22, 0.32, 0.22), P(GE.cyl, '#ffffff', -w * 0.25, 1.48, 1.05, 0.2, 0.08, 0.2)); for (let i = 0; i < 6; i++) parts.push(P(GE.box, BAL[i], -w * 0.25 + Math.cos(i) * 0.1, 1.54, 1.05 + Math.sin(i * 2) * 0.1, 0.12, 0.05, 0.05, 0, i, 0.4)); }
   else { parts.push(P(GE.box, GRAU, -w * 0.2, 1.24, 0.95, 1.0, 0.1, 0.42), P(GE.box, DUNKEL, -w * 0.2, 1.3, 0.95, 0.92, 0.03, 0.36), P(GE.cylLo, '#ff4136', -w * 0.42, 1.34, 1.12, 0.055, 0.3, 0.055), P(GE.cylLo, GOLD, -w * 0.42 + 0.14, 1.34, 1.12, 0.055, 0.3, 0.055), P(GE.cone, '#ff4136', -w * 0.42, 1.53, 1.12, 0.04, 0.08, 0.04), P(GE.cone, GOLD, -w * 0.42 + 0.14, 1.53, 1.12, 0.04, 0.08, 0.04)); for (let i = 0; i < 5; i++) parts.push(P(GE.cylLo, i % 2 ? '#b5492e' : '#cc5f3c', -w * 0.2 - 0.36 + i * 0.18, 1.35, 0.95, 0.045, 0.3, 0.045, HI)); }
-  return add(build(parts), x, z, { v: 11, ry, cols: [cBox(w / 2, 1.6, d / 2, 0, 1.6)], fade: true });
+  return add(build(parts), x, z, { v: 11, ry, s: 2.8, cols: [cBox(w / 2, 1.6, d / 2, 0, 1.6)], fade: true });
 }
 const WANNE = lathe([[0.94, 0], [1, 0.22], [0.96, 0.6], [0.86, 0.84], [0.72, 0.88], [0.6, 0.7], [0.55, 0.3], [0, 0.24]], 20);
 function bumperCar(x, z, ry = R(0, 6.28), o = {}) {   // Autoscooter (vorne = +z): Gummiring, Wanne mit Haube, Lenkrad, Stange mit Funken
@@ -235,11 +235,11 @@ function carousel(x, z) {   // Karussell: drehende Scheibe mit acht Pferden + Da
     const a = i / 8 * 6.283, hx = Math.cos(a) * 3.2, hz = Math.sin(a) * 3.2, hc = pick(['#ffffff', '#ffd23f', '#ff7ac6', '#c98a52']), sattel = pick(BAL);
     parts.push(spin(P(GE.cylLo, GOLD, hx, 2.65, hz, 0.045, 4.1, 0.045)), ...gruppe([...pferd(hc, sattel), ...(chance(0.5) ? gruppe(sitzer(), 0, 0.3, -0.04) : [])], hx, 1.62 + (i % 2) * 0.4, hz, -a).map(t => hopp(t, i)));
   }
-  const base = add(build(parts), x, z, { v: 30, turn: tempo, cols: [cCyl(0.33, 4.4), cCyl(1.0, 3.6, 0, 1.6), cCyl(2.05, 0.9, 0, 2.65)] });
+  const base = add(build(parts), x, z, { v: 30, turn: tempo, s: 5.2, cols: [cCyl(0.33, 4.4), cCyl(1.0, 3.6, 0, 1.6), cCyl(2.05, 0.9, 0, 2.65)] });
   const roof = [spin(stripes(P(DACH_K, '#ffffff', 0, 0, 0), c, '#ffffff', 16)), spin(stripes(P(tube(5.0, 5.0, 0.56, 32), c, 0, 0.04, 0), CREME, c, 16)), spin(P(RING32, GOLD, 0, 0.33, 0, 5.04, 5.04, 5.04)), spin(P(RING32, GOLD, 0, -0.24, 0, 5.04, 5.04, 5.04)), gl(P(GE.sph, GOLD, 0, 2.98, 0, 0.27)), P(GE.cyl, GOLD, 0, 2.72, 0, 0.42, 0.12, 0.42), P(GE.cylLo, DUNKEL, 0, 3.6, 0, 0.035, 1.1, 0.035), flagge(P(GE.box, '#ff5a4e', 0.36, 3.92, 0, 0.7, 0.4, 0.03))];
   kreis(16, 5.03, (a, b, f, i) => { const k = sektor(a, b, 16) % 2; roof.push(spin(k ? P(STERN, GOLD, a, 0.04, b, 0.2, 0.2, 0.05, 0, f, 0) : P(GE.cyl, '#c4e9ff', a, 0.04, b, 0.17, 0.05, 0.17, ...neig(f, HI)))); }, HI / 8);
   volant(roof, 32, 5.02, -0.24, 0.62, c, GOLD, spin); lichter(roof, 32, 5.07, 0.42, 0.1, spin);
-  const top = add(build(roof), x, z, { y: 4.7, v: 18, turn: tempo, cols: [cCone(1.4, 5.0, 0, 1.4), cCyl(0.15, 5.0, 0, 0.15)] });
+  const top = add(build(roof), x, z, { y: 4.7, v: 18, turn: tempo, s: 5.2, cols: [cCone(1.4, 5.0, 0, 1.4), cCyl(0.15, 5.0, 0, 0.15)] });
   base.link = top.link = [base, top];
 }
 const DACH_K = lathe([[5.0, 0.3], [3.7, 0.72], [2.3, 1.42], [1.1, 2.2], [0.3, 2.8]], 32);
@@ -276,7 +276,7 @@ function swings(x, z) {   // Kettenkarussell: Dach und Sitze drehen sich, die Ke
   for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, rx = Math.cos(a), rz = Math.sin(a), sc = pick(BAL), g = [P(GE.box, sc, 0, 0, 0, 0.56, 0.08, 0.5), P(GE.box, sc, 0, 0.26, -0.23, 0.56, 0.44, 0.06), P(GE.box, GOLD, 0, 0.27, 0.24, 0.5, 0.05, 0.05)];   // Sitz schaut in Fahrtrichtung
     if (chance(0.8)) g.push(...gruppe(sitzer(), 0, 0.05, -0.04)); parts.push(...gruppe(g, rx * x1, y1 - 0.2, rz * x1, Math.PI - a).map(t => spin(t)));
     for (const s of [-0.26, 0.26]) parts.push(spin(zart(stab(GE.box, '#4d5566', [rx * (x0 + s * 0.5), y0, rz * (x0 + s * 0.5)], [rx * (x1 + s), y1 + 0.25, rz * (x1 + s)], 0.035)))); }
-  return add(build(parts), x, z, { v: 32, turn: 0.95, cols: [cCyl(0.2, 3.2), cCyl(4.3, 0.5, 0, 4.5), cCyl(0.9, 3.6, 0, 9.3)] });
+  return add(build(parts), x, z, { v: 32, turn: 0.95, s: 5.2, cols: [cCyl(0.2, 3.2), cCyl(4.3, 0.5, 0, 4.5), cCyl(0.9, 3.6, 0, 9.3)] });
 }
 const GELAENDER = new THREE.TorusGeometry(1, 0.013, 4, 40, 6.28319 - 0.9).rotateX(HI).rotateY(-HI - 0.45);   // Ring mit Lücke vorn (+z) als Eingang
 function bumperHall(x, z) {   // Autoscooter: Dachrahmen mit Lichtern und Stromgitter, darunter fahren die Wagen
@@ -342,7 +342,7 @@ function bandstand(x, z) {   // Musikpavillon auf dem Festplatz: Stufen, Geländ
   [[-1.5, 1.6, 0.5], [1.5, 1.6, -0.5], [0, 0.4, 0]].forEach(([a, q, f], i) => { const g = [...sitzer('#ff5a4e'), P(GE.cylLo, '#ff5a4e', 0, 0.76, 0, 0.16, 0.1, 0.16), P(GE.box, GOLD, 0, 0.72, 0, 0.36, 0.03, 0.36), P(GE.box, HOLZ, 0, -0.05, 0, 0.42, 0.08, 0.42), P(GE.box, '#8a5634', 0, -0.25, 0, 0.3, 0.36, 0.3)];
     if (i === 0) g.push(gl(P(GLOCKE, GOLD, 0.28, 0.98, 0.1, 0.3, 0.42, 0.3, Math.PI)), P(GE.wulst, GOLD, 0.2, 0.3, 0.22, 0.24, 0.35, 0.24, HI)); else if (i === 1) g.push(gl(P(GE.cone, GOLD, 0, 0.44, 0.62, 0.17, 0.3, 0.17, -HI)), P(GE.cylLo, GOLD, 0, 0.44, 0.36, 0.035, 0.5, 0.035, HI)); else g.push(stripes(P(GE.cyl, '#ffffff', 0, 0.24, 0.46, 0.36, 0.44, 0.36), b, '#ffffff', 8), P(GE.cyl, CREME, 0, 0.47, 0.46, 0.35, 0.03, 0.35), P(GE.cylLo, HOLZ, 0.14, 0.52, 0.4, 0.018, 0.4, 0.018, HI, 0, 0.4), P(GE.cylLo, HOLZ, -0.14, 0.52, 0.4, 0.018, 0.4, 0.018, HI, 0, -0.4));
     parts.push(...gruppe(g, a, 1.22, q, f)); });
-  return add(build(parts), x, z, { v: 24, cols: [cCyl(0.4, 3.9), cCone(1.2, 4.4, 0, 4.6), cCyl(0.15, 4.4, 0, 3.3), cCyl(1.25, 0.12, 3.0, 2.05, 1.2), cCyl(1.25, 0.12, -3.0, 2.05, -1.2)] });
+  return add(build(parts), x, z, { v: 24, s: 5.2, cols: [cCyl(0.4, 3.9), cCone(1.2, 4.4, 0, 4.6), cCyl(0.15, 4.4, 0, 3.3), cCyl(1.25, 0.12, 3.0, 2.05, 1.2), cCyl(1.25, 0.12, -3.0, 2.05, -1.2)] });
 }
 function festHall(x, z) {   // Festzelt: Zeltwand mit Bogenfenstern + Streifendach mit Fahnen (fallen getrennt)
   const w = 16, d = 10, h = 3.5, c = pick(['#4f8bff', '#2fd3b9', '#ff5a4e']), parts = [P(GE.box, '#ffffff', 0, h / 2, 0, w, h, d), P(GE.box, '#8a5634', 0, 0.14, 0, w + 0.14, 0.28, d + 0.14)];

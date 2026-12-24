@@ -17,8 +17,8 @@ export const env = {
     const n = x.createRadialGradient(-46, -40, 60, -20, -16, 126); n.addColorStop(0, 'rgba(4,8,30,0)'); n.addColorStop(1, 'rgba(4,8,30,.82)'); x.fillStyle = n; x.fillRect(-100, -100, 200, 200); x.restore(); }),
   fog: 0x1d2246, hemi: [0xdfe6ff, 0x4a4560, 1.5], sun: [0xffffff, 2.5], gravity: -12, dust: 0xc9c9d6, wolken: 0,
   // Stufen: wie viele XP jede Stufe braucht (eingemessen, siehe PLAN.md) und was ab Stufe 2, 3, 4 … neu hineinpasst
-  xp: [7, 15, 24, 60, 120, 160, 280, 600],
-  passt: ['Kisten und Felsen', 'Kristalle und Tanks', 'Rover und Solaranlagen', 'Statuen und Funkmasten', 'Gewächshäuser und Landefähren', 'Kuppeln', 'Wohnmodule'],
+  xp: [16, 18, 25, 60, 85, 120, 200, 500],
+  passt: ['Kisten und Felsen', 'Kristalle und Tanks', 'Rover und Solaranlagen', 'große Kristalle und Statuen', 'Gewächshäuser und Landefähren', 'Kuppeln', 'Wohnmodule'],
   erde: { rand: '#c3c7da', schichten: ['#9296ab', '#7c8098', '#666a84', '#4b4d69'], stein: ['#c9cddd', '#a7abc0', '#8a8ea6'], fund: 'kristall' },
 };
 
@@ -199,7 +199,7 @@ function charger(x, z, ry = 0) {   // Ladesäule: Bildschirm, Blitz, Kabel mit S
 function bigCrystal(x, z) {   // große Kristallformation (wie ein Baum: hoch, wackelt und kippt)
   const c = pick(GLOW), d = shade(c, 0.82), h = R(2.4, 3.4), p = [...fels(FELSGRAU, 0, 0.26, 0, 0.98, 0.42, false), spitze(shade(c, 1.1), 0, 0.15, 0, 0.45, h + 0.15)];
   for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283 + 0.4, k = R(0.45, 0.7); p.push(spitze(i % 2 ? d : c, Math.cos(a) * 0.4, 0.18, Math.sin(a) * 0.4, 0.28, h * k * 0.98, Math.sin(a) * 0.37, 0, -Math.cos(a) * 0.37), spitze(i % 2 ? c : d, Math.cos(a + 0.75) * 0.72, 0.16, Math.sin(a + 0.75) * 0.72, 0.13, 0.62, Math.sin(a + 0.75) * 0.55, 0, -Math.cos(a + 0.75) * 0.55)); }
-  return add(build(p), x, z, { v: 9, ry: R(0, 6.28), cols: [cCyl(0.35, 0.9), cCyl(h * 0.45, 0.45, 0, 0.3 + h / 2)] });
+  return add(build(p), x, z, { v: 9, ry: R(0, 6.28), s: h < 2.9 ? 1.5 : 2.1, cols: [cCyl(0.35, 0.9), cCyl(h * 0.45, 0.45, 0, 0.3 + h / 2)] });
 }
 function cargoPod(x, z) {   // Frachtkapsel: Rippen, Luke mit Bullauge, Griffrad oben, vier Füße
   const c = pick(['#e3e7ee', '#ffffff', '#ffd23f']), a = pick(ACC), d = shade(c, 0.82), p = [P(tube(0.9, 0.9, 1.9, 20), c, 0, 1.22, 0), P(GE.hemi, shade(c, 0.93), 0, 2.16, 0, 0.9, 0.44, 0.9), P(tube(0.925, 0.925, 0.26, 20), a, 0, 1.92, 0), P(tube(0.925, 0.925, 0.12, 20), a, 0, 0.42, 0), P(GE.cyl, GRAU, 0, 0.2, 0, 0.94, 0.14, 0.94),

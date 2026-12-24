@@ -6,8 +6,8 @@ import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, ad
 
 export const env = { sky: ['#5ec2ff', '#e6f7ff'], fog: 0xe6f7ff, hemi: [0xffffff, 0xc8dd9a, 1.6], sun: [0xfff1d6, 2.2], gravity: -30, dust: 0xd9c49a,
   // Stufen: wie viele XP jede Stufe braucht (eingemessen, siehe PLAN.md) und was ab Stufe 2, 3, 4 … neu hineinpasst
-  xp: [9, 17, 40, 55, 100, 150, 250, 500],
-  passt: ['Schafe', 'Kühe und Heuballen', 'Traktoren', 'Apfelbäume', 'Silos und Brunnen', 'Bauernhäuser', 'Scheunen'],
+  xp: [13, 23, 30, 55, 85, 110, 210, 360],
+  passt: ['Schafe und Bänke', 'Kühe und Heuballen', 'Traktoren', 'Apfelbäume', 'Silos und Brunnen', 'Bauernhäuser', 'Scheunen'],
   erde: { rand: '#58b53a', schichten: ['#7a4a2a', '#98633a', '#80685a', '#565060'], stein: ['#c9b79c', '#a39a90', '#8b8894'], fund: 'gemuese' } };
 
 const HI = Math.PI / 2, WOOD = '#c98a52', DARK = '#8a5634', STROH = '#e8c35a';
@@ -244,7 +244,7 @@ function silo(x, z) {   // Silo: Wellblech in Ringen, Kuppel mit Rippen, Leiter 
   for (const s of [-1, 1]) parts.push(P(GE.box, k, s * 0.22, 4.9, 1.78, 0.06, 9.2, 0.06)); for (let i = 0; i < 20; i++) parts.push(P(GE.box, k, 0, 0.6 + i * 0.44, 1.78, 0.44, 0.045, 0.045));
   for (let i = 0; i < 7; i++) parts.push(P(KORB, k, 0, 3.2 + i * 0.95, 1.78)); for (const [a, b] of [[-0.36, 0.28], [0, 0.42], [0.36, 0.28]]) parts.push(P(GE.box, k, a, 6.05, 1.78 + b, 0.035, 5.8, 0.035));
   parts.push(P(GE.cylLo, '#ffb000', 1.86, 4.9, 0, 0.13, 8.8, 0.13), P(GE.cylLo, '#ffb000', 1.2, 9.6, 0, 0.13, 1.55, 0.13, 0, 0, 1.05), P(GE.sphLo, '#ffb000', 1.86, 9.25, 0, 0.16), P(GE.frustLo, '#ffb000', 1.86, 0.6, 0, 0.3, 0.4, 0.3)); for (const y of [2, 4.5, 7]) parts.push(P(GE.box, k, 1.72, y, 0, 0.3, 0.1, 0.32));
-  return add(build(parts), x, z, { v: 18, cols: [cCyl(4.5, 1.6), cBall(1.55, 0, 9.0)] });
+  return add(build(parts), x, z, { v: 18, s: 2.8, cols: [cCyl(4.5, 1.6), cBall(1.55, 0, 9.0)] });
 }
 const KUPPEL = lathe([[1.66, 0], [1.5, 0.42], [1.05, 0.82], [0.5, 1.06], [0, 1.14]], 28), BAND28 = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true), KORB = new THREE.TorusGeometry(0.42, 0.03, 4, 10, Math.PI).rotateX(HI);
 const STEINE = new THREE.CylinderGeometry(1, 1, 1, 22, 3, true), ST = ['#a7afbf', '#b9c0cc', '#99a2b3', '#aeb6c4'];

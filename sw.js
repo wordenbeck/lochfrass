@@ -6,7 +6,7 @@
 const VOR = 'lochfrass-';   // Alle Projekte auf wordenbeck.github.io teilen sich einen Speicher: Hier werden nur Fächer mit diesem Anfang angefasst
 const START = new URL('./', location).href, MARKE = START + 'fertig';   // die Marke liegt nur in vollständigen Fächern
 const DATEIEN = ['./', 'manifest.json', 'icon-180.png', 'icon-192.png',
-  ...['main', 'kit', 'render', 'loch', 'gesicht', 'effekte', 'leben', 'physics', 'props', 'avatars', 'kamera'].map(n => `js/${n}.js`),
+  ...['main', 'kit', 'render', 'loch', 'mund', 'gesicht', 'effekte', 'leben', 'physics', 'props', 'avatars', 'kamera'].map(n => `js/${n}.js`),
   ...['vorstadt', 'bucht', 'hof', 'rummel', 'mond'].flatMap(w => [`js/world-${w}.js`, `bilder/${w}.webp`, `bilder/${w}-klein.webp`]),
   'vendor/three/three.module.js', 'vendor/three/addons/geometries/RoundedBoxGeometry.js', 'vendor/rapier/rapier.mjs',
 ].map(u => new URL(u, START).href);

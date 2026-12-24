@@ -6,8 +6,8 @@ import { decoFlat, flowerBed, arrow, manhole, flushDeco, garden, parasol, swing,
 
 export const env = { sky: ['#4fb8ff', '#d6f1ff'], fog: 0xd6f1ff, hemi: [0xffffff, 0xb5d99a, 1.6], sun: [0xfff4e0, 2.2], gravity: -30, ampeln: true,
   // Stufen: wie viele XP jede Stufe braucht (eingemessen, siehe PLAN.md) und was ab Stufe 2, 3, 4 … neu hineinpasst
-  xp: [11, 24, 26, 60, 95, 160, 300, 500],
-  passt: ['kleine Büsche', 'große Büsche', 'Autos', 'Bäume und Busse', 'Brunnen und Gartenhäuser', 'Häuser', 'Wohnblöcke'] };
+  xp: [17, 20, 25, 55, 85, 150, 230, 450],
+  hoch: 4.2, passt: ['Bänke und kleine Büsche', 'große Büsche', 'Autos', 'Bäume und Busse', 'Brunnen und Gartenhäuser', 'Häuser', 'große Häuser'] };
 
 function hydrant(x, z) {   // Hydrant mit Fußring, Kappe und Anschlüssen
   const r = '#ff4136', d = shade(r, 0.75), y = '#ffd23f';

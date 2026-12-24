@@ -20,9 +20,12 @@ const N = 24, DEPTH = 30, WIDTH = 18;   // Kragen: 24 Stücke, 30 tief, 18 breit
 // Sog wie bei hole.io: was durchs Loch passt, wird an der Kante zur Mitte gezogen und über dem Loch nach unten
 const SUCK = 12, DOWN_G = 1.2;
 let DOWN = 36;
-const PASST = 1.06;   // beweglich wird nur, was hineinpasst: Schluckgröße höchstens so viel mal der Lochradius (ein bisschen quetschen geht)
+export const PASST = 1.06;   // beweglich wird nur, was hineinpasst: Schluckgröße höchstens so viel mal der Lochradius (ein bisschen quetschen geht)
 // Nichts fliegt durch die Gegend: höchstes Tempo nach oben, zur Seite (zusätzlich zum eigenen Tempo) und beim Drehen (Kleines, Großes)
 const HOCH = 1.4, SEITE = 2.2, DREH = 7, DREH_G = 3.6;
+
+// Ein Haus zählt so groß wie sein größtes Stockwerk: Es fällt ganz hinein oder gar nicht, nie bleibt eine Hälfte über dem Loch hängen
+export const gross = o => o.link ? (o.link.sg ??= Math.max(...o.link.map(s => s.s))) : o.s;
 
 export let world = null;
 export const active = [];                 // Dinge, die gerade beweglich sind
@@ -164,10 +167,35 @@ function syncCollar(h) {
 // Das Loch zieht am Ding, es neigt sich ein Stück zur Lochmitte und federt nach. Es bleibt dabei an seinem Platz stehen.
 // Je näher es am Hineinpassen ist, desto stärker wackelt es: So siehst du, was als Nächstes dran ist.
 function zerren(o, h) {
-  const p = o.g.position, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz) || 1, R = h.rShow, gross = o.link ? Math.max(...o.link.map(s => s.s)) : o.s;
-  const nah = Math.min(1, Math.max(0, (R + o.rad * 0.7 - d) / (R * 0.5 + o.rad * 0.5))), fast = Math.min(1, Math.max(0, (2.4 - gross / R) / 1.3)); if (!nah || !fast) return;
+  const p = o.g.position, dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz) || 1, R = h.rShow, sg = gross(o);
+  const nah = Math.min(1, Math.max(0, (R + o.rad * 0.7 - d) / (R * 0.5 + o.rad * 0.5))), fast = Math.min(1, Math.max(0, (2.4 - sg / R) / 1.3)); if (!nah || !fast) return;
+  if (nah > 0.25 && fast > 0.12) { h.nagt = 0.12; h.nagO = o; }   // da knabbert es dran (mund.js)
   const k = o.link || o; let w = wackler.get(k); if (!w) wackler.set(k, w = { x: 0, z: 0, vx: 0, vz: 0, zx: 0, zz: 0 });
   const a = nah * fast * (o.link ? 0.022 : 0.2 / (1 + o.s * 0.6)) * Math.min(1, d / (R * 0.4)) / d; w.zx = dx * a; w.zz = dz * a;
+}
+// ---------- Die Zunge ----------
+// Kleines, das knapp neben dem Loch steht, holt es sich mit der Zunge: Sie schnellt hin (HIN Sekunden), klebt fest und zieht es in einem kleinen Bogen ins Maul (HER). Danach ist kurz Pause.
+// Das gilt für alle Löcher gleich, auch für Avatare ohne Zunge: Bei ihnen ist es der Sog.
+// Am Anfang ist die Zunge am flinksten: Das kleine Loch holt sich fast alles, was hineinpasst, und ruht nur kurz. So hat es von der ersten Sekunde an etwas zu fressen.
+export const HIN = 0.1;
+// Hat ein Loch seit ein paar Sekunden nichts gefressen, bekommt es Hunger: Dann reicht die Zunge immer weiter. So steht niemand lange ohne Bissen da, auch wer noch übt.
+const HER = 0.25, reichweite = h => { const R = h.rShow, hunger = Math.min(1, Math.max(0, (h.hunger - 2.2) / 3.5)); return R * 0.4 + 0.6 + hunger * (2.4 + R * 0.4); }, happen = R => Math.min(0.86, Math.max(0.5, 0.5 + (1.6 - R) * 0.36)), pause = R => (1.3 + Math.random() * 0.9) * Math.min(1, Math.max(0.3, R / 1.9));
+function locken(o, h, d, dx, dz) {   // d: Abstand zum Rand, (dx, dz): vom Loch zum Ding. Nach oben im Bild sind die Augen im Weg, da angelt es nicht
+  const R = h.rShow; if (h.fang || h.fangT > 0 || d < R * 0.05 || d > reichweite(h) || d > h.kandD || o.s > R * happen(R) || o.s < R * 0.07 || o.link || o.drive || o.scoot || dz < -0.35 * (d + R)) return;
+  h.kandD = d; h.kand = o;
+}
+function loslassen(h) { const o = h.fang.o; if (o.gepackt) { o.gepackt = false; if (!o.gone && o.body) setGroups(o, FAR); } h.fang = null; h.fangT = pause(h.rShow); }
+function angeln(h, dt, cb) {
+  h.fangT -= dt; const f = h.fang, R = h.rShow, k = h.kand; h.kand = null; h.kandD = 1e9;
+  if (!f) { if (k && h.alive && !k.gone && !k.sunk && !k.gepackt && cb.darf(h)) { h.fang = { o: k, t: 0, da: false, x: 0, y: 0, z: 0 }; cb.zunge(h); } return; }
+  const o = f.o, p = o.g.position; f.t += dt; if (!h.alive || o.gone || o.sunk) return loslassen(h);
+  if (!f.da) {
+    if (f.t < HIN) return; if (o.gepackt || Math.hypot(p.x - h.x, p.z - h.z) > R + reichweite(h) + 0.7) return loslassen(h);   // zu weit weg oder ein anderes Loch war schneller
+    activate(o, h.idx); o.gepackt = true; o.home = h.idx; setGroups(o, FREE); f.da = true; f.t = 0; f.x = p.x; f.y = p.y; f.z = p.z; f.her = HER + Math.max(0, Math.hypot(p.x - h.x, p.z - h.z) - R - 1) * 0.06;   // von weiter weg dauert es etwas länger
+  }
+  const u = Math.min(1, f.t / f.her), e = u * u * (3 - 2 * u), dx = h.x - f.x, dz = h.z - f.z, n = Math.hypot(dx, dz) || 1, b = o.body;
+  b.setTranslation({ x: f.x + dx * e, y: f.y + Math.min(0.7, 0.12 + R * 0.22) * 4 * e * (1 - e) - 0.25 * e, z: f.z + dz * e }, true); b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: dz / n * 5.5, y: 0, z: -dx / n * 5.5 }, true);
+  if (u >= 1) { o.gepackt = false; fangen(o, h, cb, null); loslassen(h); }
 }
 function wackeln(dt) {   // gedämpfte Feder: schwingt um das Ziel und kommt wieder zur Ruhe
   for (const [k, w] of wackler) {
@@ -187,8 +215,9 @@ function baendigen(o, home) {
 }
 
 // Gefangen: fällt mit dem Loch mit und rutscht dabei zur Mitte. Langes dreht sich kopfüber und sinkt erst richtig, wenn es durchpasst.
-function fallen(o, home, dt) {
+function fallen(o, home, dt, cb) {
   const b = o.body, v = b.linvel(), R = home.rShow, c = b.worldCom(); let eng = 1;
+  if (!o.weg) { if (c.y + o.size * 0.4 > -R * 0.3) home.mund.rein = Math.max(home.mund.rein, 0.08); else { o.weg = true; cb.schlund(o, home); } }   // hängt noch im Maul oder ist gerade hinter den Lippen verschwunden
   if (home.alive && (home.mx || home.mz)) { const p = b.translation(); b.setTranslation({ x: p.x + home.mx, y: p.y, z: p.z + home.mz }, true); }
   if (o.kopf) {
     const { i, s } = o.kopf, a = achse(b.rotation(), i), e = halb(o, i) * Math.hypot(a[0], a[2]), k = e > R * 0.4 ? 10 * s : 0;
@@ -212,8 +241,8 @@ export function step(dt, holes, objects, cb) {
     const m = o.mitte || o.g.position, reicht = o.mitte ? o.mitte.r : o.rad;
     for (const h of holes) {
       if (!h.alive) continue;
-      const d = Math.hypot(m.x - h.x, m.z - h.z) - h.rShow; if (d > (o.walk ? reicht * 0.3 + 0.1 : reicht + 0.5)) continue;   // Leute und Tiere laufen bis an die Kante ganz normal
-      if (o.s <= h.rShow * PASST) { activate(o, h.idx); break; }
+      const d = Math.hypot(m.x - h.x, m.z - h.z) - h.rShow; if (d < reichweite(h)) locken(o, h, d, m.x - h.x, m.z - h.z); if (d > (o.walk ? reicht * 0.3 + 0.1 : reicht + 0.5)) continue;   // Leute und Tiere laufen bis an die Kante ganz normal
+      if (gross(o) <= h.rShow * PASST) { activate(o, h.idx); break; }
       if (o.g.position.y < 1) zerren(o, h);
     }
   }
@@ -221,19 +250,22 @@ export function step(dt, holes, objects, cb) {
   // bewegliche Dinge: Zu welchem Loch gehören sie? Fallen sie hinein, laufen sie weiter, liegen sie still?
   for (let i = active.length - 1; i >= 0; i--) {
     const o = active[i], b = o.body; let home = holes[o.home];
-    if (o.sunk) { fallen(o, home, dt); continue; }
+    if (o.sunk) { fallen(o, home, dt, cb); continue; }
+    if (o.gepackt) continue;
     const p = b.translation(), q = b.rotation(), up = upY(q), c = b.worldCom(), l = laengs(o, q);
     let bh = null, bd = 1e9;
     for (const h of holes) { if (!h.alive) continue; const d = Math.hypot(c.x - h.x, c.z - h.z) - h.rShow; if (d < bd) { bd = d; bh = h; } }
     if (bh && bh !== home && (!home.alive || p.y > -0.05)) { home = bh; o.home = bh.idx; }
     o.near = !!bh && bd < Math.hypot(l.e, l.quer) + (o.near ? 1.6 : 1.0); setGroups(o, o.near ? nearG(o.home) : FAR);
     if (!home.alive) { if (p.y < -0.05) fangen(o, home, cb, null); continue; }
+    if (up > 0.85 && p.y > -0.05 && p.y < 0.6) locken(o, home, bd, c.x - home.x, c.z - home.z);
 
-    const R = home.rShow, dx = home.x - c.x, dz = home.z - c.z, d = Math.hypot(dx, dz), passt = o.s < R * PASST, unten = p.y < 0.5;
+    const R = home.rShow, dx = home.x - c.x, dz = home.z - c.z, d = Math.hypot(dx, dz), passt = o.s < R * PASST, unten = p.y < (o.link ? 2.4 : 0.5), rutscht = !!o.link && o.link.some(q => q.sunk || q.gone);   // rutscht: Vom Haus ist schon ein Stockwerk weg, dann kommen die anderen zügig hinterher
     if (passt && d < R && unten) {   // die Mitte ist über dem Loch
+      home.mund.rein = Math.max(home.mund.rein, 0.1);
       const kippt = o.link ? 0 : Math.min(1, Math.max(0, (1 - up) / 0.05, -p.y / 0.15)), lang = !o.link && l.e > R * 0.9;
       if (d < R * 0.9) o.haengt += dt;
-      if (p.y < -0.22 || c.y < 0.05 || (d < R * 0.85 && (kippt === 1 || o.haengt > 0.45))) { fangen(o, home, cb, lang ? l : null); continue; }
+      if (p.y < -0.22 || c.y < 0.05 || (d < R * 0.85 && (kippt === 1 || o.haengt > (rutscht ? 0.06 : 0.45)))) { fangen(o, home, cb, lang ? l : null); continue; }
       let mx = 0, mz = 0;
       if (!o.link) { const k = kippt * Math.min(1, (R - d) / (R * 0.45)); mx = home.mx * k; mz = home.mz * k; }   // was schon kippt, nimmt das Loch mit
       if (lang && kippt < 1) {   // liegt wie eine Brücke über dem Loch (Auto, Bank): zur Seite zupfen, bis ein Ende übersteht
@@ -263,6 +295,7 @@ export function step(dt, holes, objects, cb) {
       if (o.ruhe > 0.35 || (o.walk && up > 0.93) || (o.drive && up > 0.96)) deactivate(o, cb);
     }
   }
+  for (const h of holes) angeln(h, dt, cb);
   // rechnen: bei 60 oder 120 Bildern pro Sekunde ein Schritt, bei weniger mehrere
   const n = Math.max(1, Math.ceil(dt / (1 / 60) - 0.01)); world.timestep = dt / n;
   for (let k = 0; k < n; k++) { world.step(schlange, HAKEN); for (const o of active) baendigen(o, holes[o.home]); }

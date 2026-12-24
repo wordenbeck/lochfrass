@@ -6,8 +6,8 @@ import { THREE, MAP, ROADS, BLOCKS, INK, R, pick, rnd, setSeed, P, GE, build, ad
 
 export const env = { sky: ['#47b9ff', '#d8f2f6'], fog: 0xd8f2f6, hemi: [0xffffff, 0xf2d9a6, 1.6], sun: [0xfff1d6, 2.3], gravity: -30, dust: 0xf6e2b0,
   // Stufen: wie viele XP jede Stufe braucht (eingemessen, siehe PLAN.md) und was ab Stufe 2, 3, 4 … neu hineinpasst
-  xp: [9, 20, 20, 60, 110, 130, 290, 600],
-  passt: ['Boote und Sandburgen', 'Strandkörbe', 'Buggys und Sonnenschirme', 'Palmen und Container', 'Brunnen und Hütten', 'Häuser', 'Hotels'],
+  xp: [17, 16, 22, 55, 85, 120, 200, 500],
+  hoch: 4.3, passt: ['Bänke und Liegestühle', 'Sonnenschirme und Strandkörbe', 'Buggys und kleine Palmen', 'große Palmen und Container', 'Brunnen und Hütten', 'Häuser', 'Hotels'],
   erde: { rand: '#f7e3a4', schichten: ['#e6c47c', '#d2a25c', '#a98a6a', '#66667a'], stein: ['#fff1d0', '#d9c3a0', '#a39a90'], fund: 'muschel' } };
 
 const SAND = natur(canvasTex(512, (x, s) => { x.fillStyle = '#f6dc9c'; x.fillRect(0, 0, s, s); speckle(x, s, '214,180,110', .4, 1300, 2); speckle(x, s, '255,248,225', .55, 900, 2);
@@ -70,7 +70,7 @@ function parasol(x, z) {   // Sonnenschirm: gewölbtes Streifentuch mit Volant, 
   const c = pick(SW), h = R(2.0, 2.4), parts = [P(GE.cylLo, '#f4f4f4', 0, h / 2, 0, 0.045, h, 0.045), P(GE.cylLo, '#aab2c0', 0, h * 0.5, 0, 0.065, 0.12, 0.065), P(GE.box, '#aab2c0', 0.08, h * 0.5, 0, 0.09, 0.04, 0.04),
     P(GE.sphLo, '#ecd08a', 0, 0, 0, 0.3, 0.12, 0.3)];
   schirm(parts, 0, h - 0.05, 0, 1, c, '#ffffff');
-  return add(build(parts), x, z, { v: 4, ry: R(0, 6.28), cols: [cCyl(h / 2, 0.05), cCone(0.21, 1.0, 0, h + 0.15)] });
+  return add(build(parts), x, z, { v: 4, ry: R(0, 6.28), s: 1.1, cols: [cCyl(h / 2, 0.05), cCone(0.21, 1.0, 0, h + 0.15)] });
 }
 function deckChair(x, z, ry = R(0, 6.28)) {   // Liegestuhl: Holzrahmen, gestreiftes Tuch, hochgestellte Lehne mit Kissen
   const c = pick(SW), w = '#c98a52', w2 = shade(w, 0.8), parts = [];
@@ -79,7 +79,7 @@ function deckChair(x, z, ry = R(0, 6.28)) {   // Liegestuhl: Holzrahmen, gestrei
   parts.push(P(GE.box, w, 0, 0.31, 0.76, 0.62, 0.06, 0.06), P(GE.box, w2, 0, 0.12, 0.6, 0.5, 0.04, 0.04), P(GE.box, w, 0, 0.885, -0.965, 0.62, 0.06, 0.06));
   for (let i = -2; i <= 2; i++) { const col = i % 2 ? '#ffffff' : c; parts.push(P(GE.box, col, i * 0.106, 0.335, 0.12, 0.107, 0.035, 1.24), P(GE.box, col, i * 0.106, 0.61, -0.72, 0.107, 0.035, 0.68, 0.9, 0, 0)); }
   parts.push(P(GE.rbox, '#fff6e0', 0, 0.8, -0.82, 0.44, 0.09, 0.2, 0.9, 0, 0));
-  return add(build(parts), x, z, { v: 2, ry, cols: [cBox(0.31, 0.2, 0.75), cBox(0.28, 0.25, 0.25, 0, 0.6, -0.72)] });
+  return add(build(parts), x, z, { v: 2, ry, s: 0.74, cols: [cBox(0.31, 0.2, 0.75), cBox(0.28, 0.25, 0.25, 0, 0.6, -0.72)] });
 }
 function towel(x, z, ry = R(0, 6.28)) {   // Handtuch: Muster und Fransen
   const c = pick(SW), c2 = pick(['#ffffff', '#ffd23f', '#4f8bff']), c3 = c2 === c ? '#ffffff' : c2, art = LR(0, 1), parts = [P(GE.box, c, 0, 0.02, 0, 0.9, 0.04, 1.76)], platt = (col, px, pz, w, d) => parts.push(zart(P(GE.box, col, px, 0.043, pz, w, 0.006, d)));
@@ -123,7 +123,7 @@ function palm(x, z) {   // Palme: krummer Stamm aus Ringen, zwei Kränze gezackt
   for (let i = 0; i < 5; i++) { const b = i / 5 * 6.283 + LR(0, 0.6), L = LR(1.25, 1.5); parts.push(sway(P(GE.palme, '#7bd563', tx, h + 0.06, tz, L, L * 0.9, L * 0.92, 0, -b, LR(0.4, 0.62)), w)); }
   parts.push(sway(P(GE.sphLo, '#8a5a30', tx, h - 0.02, tz, 0.17, 0.2, 0.17), w));
   for (let i = 0; i < 4; i++) { const b = i * 1.6 + 0.3; parts.push(sway(P(GE.sphLo, i % 2 ? '#7a4a2a' : '#8f5a34', tx + Math.cos(b) * 0.23, h - 0.2, tz + Math.sin(b) * 0.23, 0.145), w)); }
-  return add(build(parts), x, z, { v: 9, cols: [cCyl(h / 2, 0.2), cBall(1.1, tx, h - 0.3, tz)] });
+  return add(build(parts), x, z, { v: 9, s: h < 3.8 ? 1.5 : 2.1, cols: [cCyl(h / 2, 0.2), cBall(1.1, tx, h - 0.3, tz)] });
 }
 const RETTUNG = ringGeo(0.2, 0.065, 16, 6);
 function lifeguard(x, z, ry = 0) {   // Rettungsturm: Stelzen mit Streben, Bohlen, Geländer, Hütte, Rampe, Rettungsring, Fahne

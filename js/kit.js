@@ -529,7 +529,7 @@ export function add(mesh, x, z, o = {}) {
     rad: Math.hypot(Math.max(-_b.min.x, _b.max.x), Math.max(-_b.min.z, _b.max.z)),   // Radius der Grundfläche
     h: (o.y || 0) + _b.max.y,                                                       // Oberkante
     size: dims[2],
-    s: o.s ?? 0.5 * Math.hypot(dims[0], dims[1]) * 1.05 };                           // „Schluckgröße“ für die KI
+    s: o.s ?? 0.5 * Math.hypot(dims[0], dims[1]) * 1.05 };                           // „Schluckgröße“: Geteilt durch 1,06 ist das der Lochradius, ab dem es hineinpasst. Mit s: … von Hand gesetzt, wenn ein Ding zu einer bestimmten Stufe gehören soll
   ob.fk = 1;   // Deckkraft beim Durchsichtig-Werden
   if (mesh.parts) { if (o.fade && !o.y) unterseite(mesh.parts, cols); ob.parts = mesh.parts; ob.mat = mesh.material; mesh.parts = null; }
   objects.push(ob); gridAdd(ob); return ob;
@@ -868,7 +868,7 @@ export function bench(x, z, ry = 0, wood = '#d98c45') {
   parts.push(P(GE.box, wood, 0, 0.66, -0.27, 1.6, 0.13, 0.05, -0.18, 0, 0), P(GE.box, w2, 0, 0.85, -0.305, 1.6, 0.13, 0.05, -0.18, 0, 0));
   for (const sx of [-0.66, 0.66]) parts.push(P(GE.box, iron, sx, 0.32, 0.2, 0.07, 0.64, 0.07), P(GE.box, iron, sx, 0.47, -0.25, 0.07, 0.94, 0.07, -0.18, 0, 0),
     P(GE.box, iron, sx, 0.41, -0.02, 0.07, 0.05, 0.46), P(GE.box, iron, sx, 0.64, 0.0, 0.08, 0.05, 0.5));
-  return add(build(parts), x, z, { v: 3, ry, cols: [cBox(0.8, 0.26, 0.26, 0, 0.26), cBox(0.8, 0.22, 0.06, 0, 0.75, -0.22)] });
+  return add(build(parts), x, z, { v: 3, ry, s: 0.73, cols: [cBox(0.8, 0.26, 0.26, 0, 0.26), cBox(0.8, 0.22, 0.06, 0, 0.75, -0.22)] });
 }
 // Laubbaum: schlanker Stamm mit zwei Ästen, Krone aus sechs Ballen in drei Grüntönen (oben heller), manchmal mit Früchten oder Blüten
 // Kleine Blattbüschel auf der Krone: oben hell, unten dunkel. balls = [[x, y, z, Radius], …]

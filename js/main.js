@@ -1,8 +1,9 @@
 // Lochfrass! – Hauptprogramm: Spieler, Löcher, Gegner, Anzeige, Menüs
 import { THREE, scene, objects, MAP, rand, clamp, getBoss, onRoad, U, ERDFARBE } from './kit.js';
 import { camera, renderer, initRender, buildWorld, bossReady, sync, aufwaermen, zeichne, resize, tempo, STAT, blocks, aufloesung } from './render.js';
-import { TIEF, lochBauen, lochFrisch, lochWeg, lochZeigen, lochBeisst, lochSchluckt, lochWaechst, setLook, skinColor, skinCss } from './loch.js';
-import { initEffekte, updateEffekte, puff, puffRing, welle } from './effekte.js';
+import { TIEF, lochBauen, lochFrisch, lochWeg, lochZeigen, lochBeisst, lochKaut, lochOpfer, lochOpferWeg, lochSchluckt, lochWaechst, setLook, skinColor, skinCss } from './loch.js';
+import { FRESSEN } from './mund.js';
+import { initEffekte, updateEffekte, puff, puffRing, staub, kruemel, welle } from './effekte.js';
 import { walkStep, driveCar, scooterStep, canResume, feldNeu, feldAus, verkehrsZeit, VERKEHR, MELDEN } from './leben.js';
 import * as PH from './physics.js';
 import { AVATARS } from './avatars.js';
@@ -60,11 +61,12 @@ const LOOKS = [...SKINS, ...AVATARS];
 const BOTS = [['Mampf', '#ff8a3d'], ['Schlürf', '#ffd23f'], ['Krümel', '#9b6bff'], ['Happs', '#4f8bff']];
 // ---------- Stufen ----------
 // Neun Stufen. Jede macht das Loch um etwa denselben Faktor größer und schaltet eine neue Sorte Dinge frei (ENV.passt).
-// Wie lange eine Stufe dauert, bestimmen die XP je Stufe (ENV.xp). Sie sind je Welt mit dem Autopilot eingemessen: rund 8 Sekunden am Anfang, gut 14 am Ende.
+// Wie lange eine Stufe dauert, bestimmen die XP je Stufe (ENV.xp). Sie sind je Welt mit dem Autopilot eingemessen: gut 13 Sekunden am Anfang, rund 11 ab der Mitte.
 const STAGES = [0.6, 0.82, 1.1, 1.6, 2.25, 3.2, 4.95, 7.75, 10.55];   // Loch-Radius am Anfang jeder Stufe
 const LOCHNAMEN = ['Mauseloch', 'Gully', 'Kaninchenbau', 'Schlagloch', 'Krater', 'Schacht', 'Schlund', 'Abgrund', 'Schwarzes Loch'];
 const UNTERWEGS = 0.35;   // dieser Teil des Wachstums kommt schon beim Fressen, der Rest als Schub beim Aufstieg
-const ZULETZT = 0.3;      // nach der letzten Stufe wächst das Loch höchstens noch um diesen Anteil
+const ZULETZT = 0.45;     // nach der letzten Stufe wächst das Loch höchstens noch um diesen Anteil
+const AUFSTIEG = 50;      // so viele Punkte mal Stufe gibt es, wenn ein Loch eine Stufe zum ersten Mal erreicht
 let AB = [0];             // ab wie vielen XP jede Stufe beginnt
 const stufenXp = xp => { AB = xp.reduce((a, x) => [...a, a[a.length - 1] + x], [0]); };
 const stufeVon = m => { let i = 0; while (i + 1 < AB.length && m >= AB[i + 1]) i++; return i; };
@@ -158,11 +160,11 @@ const SND = (() => {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
   }
-  function noise(dur, vol, freq, delay = 0) {
+  function noise(dur, vol, freq, delay = 0, art = 'lowpass') {
     if (!ok()) return;
     const t = ctx.currentTime + delay, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    s.buffer = noiseBuf; s.loop = true; f.type = 'lowpass'; f.frequency.value = freq;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.buffer = noiseBuf; s.loop = true; f.type = art; f.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.04, dur * 0.25)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g); g.connect(out); s.start(t); s.stop(t + dur + 0.05);
   }
   return {
@@ -180,9 +182,16 @@ const SND = (() => {
     thud(k) { tone('sine', 150, 38, 0.5, 0.4 + k * 0.3); noise(0.4 + k * 0.4, 0.16 + k * 0.2, 380); },
     levelUp() { [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f * 1.01, 0.2, 0.2, i * 0.085)); },
     combo(m) { const f = 520 * Math.pow(1.19, m); tone('square', f, f * 1.5, 0.12, 0.06); tone('triangle', f * 1.5, f * 2, 0.15, 0.1, 0.06); },
+    mampf(q, art, i) {   // einmal zubeißen: zwei, drei kurze Knackser hintereinander. Großes knirscht tiefer, Laub raschelt, Blech scheppert
+      if (!ok()) return; const f = (art === 'laub' ? 3200 : art === 'blech' ? 2300 : 1500) * (1.15 - 0.45 * q) * (1 - 0.1 * i), v = 0.09 + 0.09 * q;
+      for (let k = 0, d = 0; k < 3; k++) { noise(0.045 + 0.02 * q, v * (1 - 0.25 * k), f * (0.85 + Math.random() * 0.4), d, 'bandpass'); d += 0.028 + Math.random() * 0.03; }
+      tone('triangle', 190 - 70 * q, 90, 0.07, 0.07); if (art === 'blech') tone('square', 340 + Math.random() * 160, 210, 0.05, 0.022, 0.015);
+    },
+    zunge() { tone('sine', 260, 920, 0.085, 0.05); noise(0.05, 0.03, 2600, 0, 'bandpass'); },   // fft!
+    nagen() { noise(0.035, 0.035, 2600 + Math.random() * 900, 0, 'bandpass'); },
     ruelps() {   // zufriedener kleiner Rülpser nach einem richtig großen Bissen
       const now = performance.now(); if (!ok() || now - lastRuelps < 9000) return; lastRuelps = now;
-      const t = ctx.currentTime + 0.5, d = 0.34 + Math.random() * 0.14, o = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(), f0 = 92 + Math.random() * 22;
+      const t = ctx.currentTime + 0.03, d = 0.34 + Math.random() * 0.14, o = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(), f0 = 92 + Math.random() * 22;
       o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.35, t + d * 0.35); o.frequency.linearRampToValueAtTime(f0 * 0.72, t + d);
       m.type = 'triangle'; m.frequency.value = 26; mg.gain.value = 24; m.connect(mg); mg.connect(o.frequency);   // flattert
       f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(720, t + d * 0.35); f.frequency.linearRampToValueAtTime(300, t + d);
@@ -218,6 +227,13 @@ if (WM.env.erde) [ERDFARBE[0], ERDFARBE[1]] = WM.env.erde.schichten;
 WM.create();
 stufenXp(WM.env.xp);
 const ENV = WM.env, BOSS = getBoss(), ALLE = objects.slice();   // ALLE: alle Dinge der Welt, objects: was noch nicht gefressen ist
+// Neues passt immer genau ab dem Aufstieg. Was erst mitten in einer Stufe hineinpassen würde, weil das Loch beim Fressen schon ein Stück wächst, wartet auf die nächste.
+// So ist jeder Aufstieg ein Ereignis, die Ansage stimmt, und keine Stufe geht leer aus. ENV.hoch: Ab diesem Maß zählt ein Haus mit drei Stockwerken als großes Haus (Stufe 8).
+const GRENZE = STAGES.map(r => r * PH.PASST), KNAPP = GRENZE.map((g, i) => i + 1 < STAGES.length ? g * Math.pow(STAGES[i + 1] / STAGES[i], UNTERWEGS) : g);
+for (const o of ALLE) { if (o.boss || (o.link && o.link[0] !== o)) continue;
+  let m = PH.gross(o); if (ENV.hoch && o.link?.length > 3 && m > ENV.hoch && m < KNAPP[6]) m = KNAPP[6] * 1.01;
+  for (let i = 0; i < 8; i++) if (m > GRENZE[i] && m <= KNAPP[i]) { m = KNAPP[i] * 1.01; break; }
+  if (o.link) o.link.sg = m; else o.s = m; }
 initRender(ENV);
 const WELT = buildWorld(objects);   // alles in die großen Speicherblöcke (render.js)
 bossReady(BOSS);
@@ -231,7 +247,7 @@ function weltAufbauen() {
   objects.length = 0;
   for (const s of START) {
     const o = s.o; o.g.position.copy(s.p); o.g.rotation.copy(s.r); o.ang = s.ang; o.amp = s.amp;
-    Object.assign(o, { gone: false, ph: 0, body: null, fk: 1, near: false, sunk: false, mitte: null, zellen: null });
+    Object.assign(o, { gone: false, ph: 0, body: null, fk: 1, near: false, sunk: false, gepackt: false, weg: false, mitte: null, zellen: null });
     if (s.walk) o.walk = { ...s.walk }; if (s.drive) o.drive = { ...s.drive }; if (s.scoot) o.scoot = { ...s.scoot };
     objects.push(o);
     if (!o.walk && !o.drive && !o.scoot) PH.addStatic(o);   // alles Stehende bekommt einen festen Körper
@@ -243,26 +259,34 @@ function weltAufbauen() {
 weltAufbauen();
 
 // ================= Löcher (Spieler + Gegner) =================
-const AUGEN = `<svg class="auge" viewBox="0 0 100 100" aria-hidden="true">${[[31, 33], [69, 67]].map(([x, p]) => `<g><circle cx="${x}" cy="13" r="17" fill="#fff" stroke="#1d2433" stroke-width="5.5"/><circle cx="${p}" cy="17" r="9" fill="#1d2433"/><circle cx="${p - 4}" cy="12.5" r="3.4" fill="#fff"/></g>`).join('')}</svg>`;   // dasselbe Gesicht wie im Spiel
+const AUGEN = `<svg class="auge" viewBox="0 0 100 100" aria-hidden="true"><path d="M31 77 Q33 57 50 57 Q67 57 69 77 Q50 87 31 77 Z" fill="#ff6f91" stroke="#1d2433" stroke-width="4"/><path d="M50 60 V73" stroke="#c94a6c" stroke-width="4" stroke-linecap="round"/><path d="M36 18 H49 V36 Q42.5 41 36 36 Z M51.5 18 H64.5 V34 Q58 39 51.5 34 Z" fill="#fff" stroke="#1d2433" stroke-width="4" stroke-linejoin="round"/>${[[31, 33], [69, 67]].map(([x, p]) => `<g><circle cx="${x}" cy="13" r="17" fill="#fff" stroke="#1d2433" stroke-width="5.5"/><circle cx="${p}" cy="17" r="9" fill="#1d2433"/><circle cx="${p - 4}" cy="12.5" r="3.4" fill="#fff"/></g>`).join('')}</svg>`;   // dasselbe Gesicht wie im Spiel
 const lookIcon = (l, size) => `<span class="lk" style="width:${size}px;height:${size}px;background:${skinCss(l)}">${l.avatar ? `<em style="font-size:${Math.round(size * 0.52)}px">${l.emoji}</em>` : AUGEN}</span>`;
 const holes = [];
 const KEIM = 0.1;   // so klein taucht ein Loch auf, dann wächst es in einer guten halben Sekunde auf seine Größe
 const FRISCH = { x: 0, z: 0, mass: 0, score: 0, r: R0, rShow: KEIM, px: 0, pz: 0, speed: 0, alive: true, dead: 0, grace: 2, think: 0, tx: 0, tz: 0, kills: 0, deaths: 0, lastKill: -99,
-  stufe: 0, cn: 0, ct: 0, cm: 1, out: false, place: 0, by: null, rel: '', lock: 0, collar: null, tgt: null, closeSince: 0, wig: 0, skip: null, jagt: null, jagdBis: 0, puste: 0, schon: 0, satt: 0, hoch: 0 };
+  stufe: 0, cn: 0, ct: 0, cm: 1, out: false, place: 0, by: null, rel: '', lock: 0, collar: null, tgt: null, closeSince: 0, wig: 0, skip: null, jagt: null, jagdBis: 0, puste: 0, spitze: 0, hunger: 0, schon: 0, satt: 0, hoch: 0, fang: null, fangT: 1, kand: null, kandD: 1e9, nagt: 0, nagO: null };
 function makeHole(name, skin, isPlayer) {
   const h = { ...lochBauen(ENV), idx: holes.length, name, skin, isPlayer, ...FRISCH };
   setLook(h, skin);
-  if (!isPlayer) { h.tag = document.createElement('div'); h.tag.className = 'tag'; h.tag.textContent = name; document.body.appendChild(h.tag); }
+  if (!isPlayer) { h.tag = document.createElement('div'); h.tag.className = 'tag'; h.tag.textContent = name; h.rand = document.createElement('div'); h.rand.className = 'rand'; h.rand.innerHTML = `<i></i><b style="background:${skinCss(skin)}">${AUGEN}</b>`; document.body.append(h.tag, h.rand); }
   holes.push(h); return h;
 }
 const zurueck = h => h.isPlayer && diffKey !== 'schwer' ? 1 : 2;   // so viele Stufen kostet es, geschluckt zu werden
+// Ist hier Platz für ein Loch der Größe r? Nichts darf im Weg stehen, was noch zu groß ist, und (sicht) auch nichts Hohes zwischen Loch und Kamera
+function frei(x, z, r, sicht) {
+  return Math.hypot(BOSS.g.position.x - x, BOSS.g.position.z - z) > BOSS.footR + r + 6 && !objects.some(o => { if (o.gone || o.boss || o.drive || o.walk) return false;
+    const p = o.mitte || o.g.position, dx = p.x - x, dz = p.z - z; if (PH.gross(o) > r && Math.hypot(dx, dz) < o.rad + r + 0.6) return true;
+    return sicht && o.h > 1.8 && dz > 0 && Math.abs(dx) < o.rad * 0.8 + r && o.h > (dz - o.rad * 0.8) * 1.3; });
+}
 function spawn(h) {
-  for (let tries = 0; tries < 60; tries++) {
+  const r = radiusFor(AB[Math.max(0, h.stufe - zurueck(h))]);
+  for (let tries = 0; tries < 80; tries++) {   // weit weg von den anderen, nicht unter einem Haus und mit etwas zu fressen in der Nähe
     h.x = rand(-MAP + 15, MAP - 15); h.z = rand(-MAP + 15, MAP - 15);
-    if (holes.every(o => o === h || Math.hypot(o.x - h.x, o.z - h.z) > 35)) break;
+    if (holes.every(o => o === h || !o.alive || Math.hypot(o.x - h.x, o.z - h.z) > (tries < 50 ? 35 : 20)) && frei(h.x, h.z, r, h.isPlayer && tries < 60) && (tries > 60 || objects.filter(o => !o.gone && PH.gross(o) < r && Math.hypot((o.mitte || o.g.position).x - h.x, (o.mitte || o.g.position).z - h.z) < 7 + r).length > 4)) break;
   }
+  lochOpferWeg(h);
   h.mass = AB[Math.max(0, h.stufe - zurueck(h))]; h.r = radiusFor(h.mass); h.rShow = KEIM; h.lx = null; h.alive = true;   // geschluckt worden: ein oder zwei Stufen zurück
-  h.grace = 2.5; h.jagt = null; h.puste = 0; h.grp.visible = true; h.px = h.x; h.pz = h.z; h.lock = 0;
+  h.grace = 2.5; h.hunger = 0; h.jagt = null; h.puste = 0; h.grp.visible = true; h.px = h.x; h.pz = h.z; h.lock = 0;
 }
 // Jede Runde beginnt woanders: neben der Straße, mit genug Kleinkram für das kleinste Loch und ohne ein Haus, das die Sicht verstellt
 let letzterBlock = '';
@@ -353,7 +377,7 @@ function think(b, smart, mayHuntPlayer) {
   if (skip.size > 300) skip.clear();
   let best = null, bestVal = 0, curVal = 0;
   for (const o of objects) {   // sonst: lohnendstes Objekt in der Nähe, das ins Loch passt
-    if (o.gone || o.boss || o.s > R * 0.9) continue;
+    if (o.gone || o.boss || PH.gross(o) > R * 0.9) continue;
     const p = o.mitte || o.g.position; if (o.sunk) continue;
     if (skip.get(o) > elapsed) continue;
     if (o.size * 0.5 > R * 0.9) { const q = o.g.quaternion; if (1 - 2 * (q.x * q.x + q.z * q.z) < 0.5) continue; }   // liegt quer: passt erst später
@@ -384,14 +408,14 @@ function think(b, smart, mayHuntPlayer) {
 // Wohin schaut ein Loch? Erst auf die Gefahr, dann auf ein Loch, das es schlucken kann, sonst auf den nächsten Bissen
 const SCHLUCKT = 1.2;   // so viel größer muss ein Loch sein, um ein anderes zu schlucken
 function umschauen(h) {
-  let art = '', ziel = null, nah = 9 + h.rShow; const R = h.rShow;
+  let art = '', ziel = null, nah = 9 + h.rShow, q = 1; const R = h.rShow;
   for (const o of holes) { if (o === h || !o.alive) continue; const d = Math.hypot(o.x - h.x, o.z - h.z) - o.rShow, gr = o.rShow >= R * SCHLUCKT;
     if ((gr || (R >= o.rShow * SCHLUCKT && art !== 'angst' && o.grace <= 0)) && (d < nah || (gr && art !== 'angst' && d < 9 + R))) { nah = d; art = gr ? 'angst' : 'gier'; ziel = o; } }
-  if (!ziel) { nah = R + 1.4 + R * 0.6;
-    for (const o of objects) { if (o.gone || o.sunk || o.s > R || o.boss) continue; const p = o.mitte || o.g.position, dx = p.x - h.x, dz = p.z - h.z; if (dx > nah || dx < -nah || dz > nah || dz < -nah) continue;
-      const d = Math.hypot(dx, dz) * (1 - 0.35 * h.fahrt * (dx * h.fx + dz * h.fz) / (Math.hypot(dx, dz) || 1)); if (d < nah) { nah = d; art = 'futter'; ziel = p; } } }   // was vor ihm liegt, zählt als näher
+  if (!ziel) { const greifbar = R + 1.4 + R * 0.6; nah = 11 + R * 2;   // was passt, findet das Loch vor dir: Es schaut hin und reckt sich, sobald es nah ist
+    for (const o of objects) { if (o.gone || o.sunk || PH.gross(o) > R || o.boss) continue; const p = o.mitte || o.g.position, dx = p.x - h.x, dz = p.z - h.z; if (dx > nah || dx < -nah || dz > nah || dz < -nah) continue;
+      const d = Math.hypot(dx, dz) * (1 - 0.35 * h.fahrt * (dx * h.fx + dz * h.fz) / (Math.hypot(dx, dz) || 1)); if (d < nah) { nah = d; art = d < greifbar ? 'futter' : 'weit'; ziel = p; q = o.s / R; } } }   // was vor ihm liegt, zählt als näher
   if (h.isPlayer && art === 'angst' && h.blick?.art !== 'angst' && running && !ende) SND.huch();
-  h.blick = ziel ? { x: ziel.x, z: ziel.z, art } : null;
+  h.blick = ziel ? { x: ziel.x, z: ziel.z, art, q } : null;   // q: wie groß der Bissen im Vergleich zum Loch ist
 }
 
 // ================= Anzeige =================
@@ -442,10 +466,23 @@ function findLeader() {   // wer die Krone trägt: meiste Punkte (im Solo nieman
   for (const h of holes) if (!h.out && h.score > 0 && (!best || h.score > best.score)) best = h;
   return best;
 }
+// Was ab der neuen Stufe hineinpasst, hüpft in deiner Nähe einmal hoch, in einer Welle vom Loch nach außen. Das ist nur im Bild so, an seinem Platz ändert sich nichts.
+const huepfer = [], HUPF = 0.4;
+function aufhuepfen(st) {
+  huepfer.length = 0; const weit = 10 + STAGES[st] * 5;
+  for (const o of objects) { if (o.gone || o.ph !== 0 || o.boss || o.walk || o.drive || o.scoot) continue; const g = PH.gross(o); if (g <= GRENZE[st - 1] || g > GRENZE[st]) continue;
+    const p = o.mitte || o.g.position, d = Math.hypot(p.x - player.x, p.z - player.z); if (d < weit) huepfer.push({ o, t: -0.12 - d * 0.55 / weit, h: (o.link ? 0.55 : 0.7) * camZoom(STAGES[st]), x: p.x - player.x, z: p.z - player.z, n: d || 1 }); }
+}
+function huepfen(dt) {
+  for (let i = huepfer.length - 1; i >= 0; i--) { const q = huepfer[i], o = q.o, y = o.g.position.y; q.t += dt; if (q.t < 0) continue;
+    const u = q.t / HUPF, w = (u - 1) / 0.55; if (w >= 1 || o.gone || o.ph !== 0) { huepfer.splice(i, 1); if (!o.gone) sync(o); continue; }
+    const kipp = (o.link ? 0 : 0.16) * Math.sin(Math.min(1, u) * 6.283); _q0.copy(o.g.quaternion); if (kipp) o.g.quaternion.premultiply(_wq.setFromAxisAngle(_wa.set(q.z / q.n, 0, -q.x / q.n), kipp));   // im Sprung wippt es vom Loch weg und wieder zurück
+    o.g.position.y = y + q.h * (u < 1 ? 4 * u * (1 - u) : w * (1 - w)); sync(o); o.g.position.y = y; o.g.quaternion.copy(_q0); }
+}
 function levelUp(st) {
   flash(`Stufe ${st + 1}!`, false, st + 1 < STAGES.length ? `Jetzt passen ${ENV.passt[st - 1]} rein` : 'Groß genug für den Endboss!');   // was ab jetzt hineinpasst
   const sb = $('sizeBox'); sb.classList.remove('up'); void sb.offsetWidth; sb.classList.add('up');
-  SND.levelUp(); welle(skinColor(player.skin, 0)); puffRing(player, 12);
+  SND.levelUp(); welle(skinColor(player.skin, 0)); puffRing(player, 12); aufhuepfen(st);
 }
 const alt = {};   // zuletzt angezeigte Werte: Das iPad muss nur neu zeichnen, was sich wirklich geändert hat
 const txt = (id, v) => { if (alt[id] !== v) { alt[id] = v; $(id).textContent = v; } };
@@ -601,7 +638,12 @@ const DEG = Math.PI / 180;
 const camZoom = r => Math.max(0.4, 1 + CAM.grow * ((r < 9 ? r : 9 + (r - 9) * 0.4) - R0));
 const camTilt = r => { const k = clamp((r - R0) / Math.max(0.1, CAM.tiltR - R0), 0, 1);   // weich von tilt nach tiltBig
   return (CAM.tilt + (CAM.tiltBig - CAM.tilt) * k * k * (3 - 2 * k)) * DEG; };
-function kameraStart() { camLook.set(player.x, 0, player.z); camera.position.set(player.x, CAM.h * 1.25, player.z + CAM.h * 1.25 / Math.tan(CAM.tilt * DEG)); }
+// Am Anfang einer Runde steht die Kamera kurz dicht vor deinem Loch: Es ploppt auf, leckt sich die Lippen, dann gleitet sie auf die eingestellte Höhe. Steuern kannst du sofort.
+const NAH = 0.3, ANFAHRT = 2.1; let anfahrt = ANFAHRT;
+const naehe = () => { const k = clamp((anfahrt - 0.7) / (ANFAHRT - 0.7), 0, 1); return NAH + (1 - NAH) * k * k * (3 - 2 * k); };
+let fokus = player;   // wem die Kamera folgt: dir, und wenn dich jemand geschluckt hat, solange dem Übeltäter
+const kameraHin = h => { const y = CAM.h * camZoom(h.r); camera.position.set(h.x, y, h.z + y / Math.tan(camTilt(h.r))); camLook.set(h.x, 0, h.z - 0.5); };
+function kameraStart(k = 1.25) { camLook.set(player.x, 0, player.z - 0.5); camera.position.set(player.x, CAM.h * k, player.z + CAM.h * k / Math.tan(CAM.tilt * DEG)); }
 kameraStart();
 
 function startGame() {
@@ -611,14 +653,14 @@ function startGame() {
   const v = [...D.verzug].sort(() => Math.random() - 0.5);   // wer heute der Stärkste ist, wechselt
   bots = BOTS.slice(0, n).map(([name, c], i) => { const b = makeHole(name, { cols: [c] }, false); b.verzug = v[i]; b.rivale = D.voraus > 0 && v[i] === Math.min(...v); spawn(b); return b; });
   document.body.dataset.mode = modeKey; document.body.classList.add('spielt');
-  hideLoading(); $('overlay').style.display = 'none'; running = true; paused = false; elapsed = 0;
+  hideLoading(); $('overlay').style.display = 'none'; running = true; paused = false; elapsed = 0; anfahrt = 0; kameraStart(NAH); player.mund.leckT = 0; player.mund.leckWann = 0.35;
   flash('Los!'); SND.los(); hinweis(!!me && me.rounds < 2);
 }
 const FINGER = matchMedia('(pointer: coarse)').matches; if (!FINGER) $('hinweis').lastElementChild.textContent = 'Maus gedrückt halten und ziehen';
 const hinweis = an => $('hinweis').classList.toggle('an', an);   // zeigt neuen Spielern, wie man steuert, bis sie sich bewegen
 function neueRunde() {   // alles auf Anfang, ohne die Seite neu zu laden
-  for (const h of holes.splice(1)) { lochWeg(h); h.tag.remove(); }
-  bots = []; Object.assign(player, FRISCH, startPlatz()); lochFrisch(player); player.grp.visible = true;
+  for (const h of holes.splice(1)) { lochWeg(h); h.tag.remove(); h.rand.remove(); }
+  lochOpferWeg(player); bots = []; Object.assign(player, FRISCH, startPlatz()); lochFrisch(player); player.grp.visible = true; fokus = player; $('blende').classList.remove('an');
   weltAufbauen();
   timeLeft = ROUND_TIME; ende = false; elapsed = eaten = eatenValue = endT = shakeT = shakeA = 0; POP.summe = POP.sperre = 0; lastSec = 99; shownStage = -1; leader = null;
   bossEaten = running = paused = gespielt = false; T.car = T.house = T.boss = 0;
@@ -648,7 +690,7 @@ const botLead = b => b.r > player.r ? D.lead : 1;   // größer als du? Dann wä
 // Fahrplan: So viele Sekunden nach dem Start ist jede Stufe gedacht. Wer hinterherhinkt, wächst pro Bissen etwas mehr. So kommen auch Jüngere bis zum Endboss.
 // Die Gegner folgen demselben Plan, jeder mit seinem eigenen Rückstand (verzug in DIFFS). So bleiben sie in jeder Runde ungefähr gleich stark.
 // Einer von ihnen ist dein Rivale: Er will dir immer ein paar Sekunden voraus sein (voraus in DIFFS) und ist dadurch oft eine Stufe größer. Im Finale ziehst du an ihm vorbei.
-const FAHRPLAN = [0, 8, 17, 27, 38, 50, 63, 77, 91], FINALE = 82;
+const FAHRPLAN = [0, 14, 27, 39, 50, 61, 72, 83, 94], FINALE = 82;
 const planZeit = m => { const st = stufeVon(m); return st + 1 === STAGES.length ? FAHRPLAN[st] : FAHRPLAN[st] + (FAHRPLAN[st + 1] - FAHRPLAN[st]) * (m - AB[st]) / (AB[st + 1] - AB[st]); };
 function aufholen(h) {
   if (stufeVon(h.mass) + 1 === STAGES.length) return h.isPlayer ? 1 : 0.4;
@@ -657,25 +699,34 @@ function aufholen(h) {
   return clamp(1 + (soll - planZeit(h.mass)) * (rivale ? 0.25 : 0.08), 0.25, rivale ? 5 : 2.5) * (rivale ? (h.r > player.r * 1.6 ? 0.3 : 1) : botLead(h));
 }
 function eat(h, o) {
+  h.hunger = 0;
   h.mass += o.v * aufholen(h);
   const zeit = COMBO_TIME[comboMult(h.cn)]; if (o.s >= h.rShow * 0.12) { h.cn++; h.ct = zeit; } else if (h.cn) h.ct = Math.min(zeit, h.ct + 0.35);
   const m = Math.min(comboMult(h.cn), h.isPlayer ? 5 : 2), pts = o.v * m;   // Gegner bekommen höchstens doppelte Punkte
-  h.score += pts; lochSchluckt(h, Math.min(1, o.s / h.rShow));
+  h.score += pts; lochSchluckt(h, Math.min(1, o.s / h.rShow)); if (o.boss) lochKaut(h, 1, o);
   if (!h.isPlayer) { h.cm = m; return; }
   const vor = eatenValue / TOTAL_VALUE; eaten++; eatenValue += o.v; const nach = eatenValue / TOTAL_VALUE;
-  for (const [k, t] of [[0.25, 'Ein Viertel ist weg!'], [0.5, 'Die Hälfte ist weg!'], [0.75, 'Drei Viertel sind weg!'], [0.999, 'Alles leer gefressen!']]) if (vor < k && nach >= k && !o.boss) flash(t);
+  for (const [k, t, n] of [[0.25, 'Ein Viertel ist weg!', 250], [0.5, 'Die Hälfte ist weg!', 500], [0.75, 'Drei Viertel sind weg!', 1000], [0.999, 'Alles leer gefressen!', 3000]]) if (vor < k && nach >= k) { h.score += n; flash(t, false, `+${fmt(n)} Punkte`); }
   if (o.v === 14 && !T.car) T.car = elapsed;
   if (o.fade && !T.house) T.house = elapsed;
   if (m > h.cm) { showCombo(m); SND.combo(m); }
   h.cm = m;
   if (!o.boss) punkte(pts, h, m > 1, o.s >= h.rShow * 0.45 && pts >= 5);
   if (o.v < 25) SND.plop(o.v, o.klang, m);
-  if (o.v >= 14 && o.s > h.rShow * 0.8) SND.ruelps();
 }
+// Der Mund meldet, was er tut (mund.js): bei jedem Zubeißen Krümel und Knacken, nach einem richtig großen Bissen ein Rülpser mit Wolke
+const nahDran = h => h.isPlayer || Math.hypot(h.x - player.x, h.z - player.z) < 30 + player.rShow * 4;
+FRESSEN.biss = (h, q, i, o) => { if (!h.alive || !nahDran(h)) return;
+  if (o?.krume) kruemel(h.x, h.z, h.rShow, Math.round((3 + 5 * q) * (i ? 0.7 : 1)), o.krume);
+  if (h.isPlayer && running && !paused) SND.mampf(q, o?.klang, i); };
+FRESSEN.nagen = h => { if (!h.alive || !nahDran(h)) return; if (h.nagO?.krume) kruemel(h.x, h.z, h.rShow * 0.8, 2, h.nagO.krume); if (h.isPlayer && running && !paused) SND.nagen(); };
+FRESSEN.ruelps = h => { if (!h.alive || !nahDran(h)) return; const R = h.rShow;
+  for (let i = 0; i < 4; i++) puff(h.x + (Math.random() - 0.5) * R * 0.4, h.z + R * (0.2 + 0.25 * i), 1, Math.min(2.2, 0.16 + R * 0.13), 0, 1.5708 + (Math.random() - 0.5) * 0.7);
+  if (h.isPlayer && running && !paused) { SND.ruelps(); zahl('Rülps!', h, false, 'wort', 1.25, -0.5); } };
 function swallowHole(a, b) {   // großes Loch schluckt kleines Loch
-  const dbl = elapsed - a.lastKill < 4, pts = 20 + Math.round(b.mass * 0.5) + (dbl ? 50 : 0);
-  a.mass += (b.mass * 0.5 + 5) * (a.isPlayer ? 1 : botLead(a)); a.score += pts; a.kills++; a.lastKill = elapsed; lochBeisst(a, b.x - a.x, b.z - a.z, 1); lochSchluckt(a, 1);
-  b.alive = false; b.grp.visible = false; b.by = a; b.hoch = Math.max(b.hoch, b.mass); b.cn = 0; b.cm = 1; b.ct = 0;
+  const dbl = elapsed - a.lastKill < 4, pts = 100 + Math.round(b.mass * 0.5) + (dbl ? 50 : 0);
+  a.mass += (b.mass * 0.5 + 5) * (a.isPlayer ? 1 : botLead(a)); a.score += pts; a.kills++; a.lastKill = elapsed; lochBeisst(a, b.x - a.x, b.z - a.z, 1); lochOpfer(b, a);
+  b.alive = false; b.by = a; b.hoch = Math.max(b.hoch, b.mass); b.cn = 0; b.cm = 1; b.ct = 0;
   if (modeKey === 'battle') { b.out = true; b.place = holes.filter(h => !h.out).length + 1; } else b.dead = 3;
   feed(a, b, dbl);
   if (a.isPlayer) { punkte(pts, a, true, true); flash(dbl ? 'DOPPEL-KILL!' : b.name + ' geschluckt!'); SND.gulp(); shake(0.45, 0.18); }
@@ -689,10 +740,13 @@ const eatenNow = [];
 const PCB = {
   sink(o, h) {
     const p = o.g.position; if (h.alive) lochBeisst(h, p.x - h.x, p.z - h.z, Math.min(1, o.s / h.rShow));
-    if (o.v >= 10) puff(p.x, p.z, o.v >= 40 ? 8 : 5, Math.min(2.6, 0.45 + o.rad * 0.22), o.rad * 0.5);   // Staubwolke
+    if (o.v >= 10) staub(h, p.x, p.z, o.v >= 40 ? 8 : 5, Math.min(2.2, 0.25 + o.rad * 0.2));
     if (h.isPlayer && o.v >= 25 && running) { shake(0.35, 0.1 + Math.min(0.1, o.v / 2000)); SND.thud(Math.min(1, o.v / 300)); }
   },
   eat(o, h) { eatenNow.push([o, h]); },
+  schlund(o, h) { if (h.alive) lochKaut(h, Math.min(1, o.s / h.rShow), o); },
+  darf: h => running && !ende && h.lock <= 0,   // jetzt mit der Zunge angeln?
+  zunge(h) { if (h.isPlayer) SND.zunge(); },
   resume: canResume,
 };
 
@@ -725,11 +779,13 @@ function update(dt) {
     if (l > 0.12) moveHole(b, dx / l, dz / l, dt, b.schlapp > 0 ? botSpeed * 0.6 : botSpeed);
   }
   for (const h of holes) {
-    if (!h.alive) { if (!h.out && (h.dead -= dt) <= 0) { spawn(h); if (h.isPlayer) { flash('Weiter geht\'s!', false, h.stufe ? (zurueck(h) > 1 ? 'Zwei Stufen kleiner' : 'Eine Stufe kleiner') : ''); SND.plopp(); } } continue; }
+    if (!h.alive) { if (h.isPlayer && !h.out && h.dead < 0.3) $('blende').classList.add('an');   // Bild kurz abdunkeln, dann geht es woanders weiter
+      if (!h.out && (h.dead -= dt) <= 0) { spawn(h); if (h.isPlayer) { fokus = h; kameraHin(h); $('blende').classList.remove('an'); flash('Weiter geht\'s!', false, h.stufe ? (zurueck(h) > 1 ? 'Zwei Stufen kleiner' : 'Eine Stufe kleiner') : ''); SND.plopp(); } } continue; }
     h.speed = dt > 0 ? Math.min(30, Math.hypot(h.x - h.px, h.z - h.pz) / dt) : 0; h.px = h.x; h.pz = h.z;
-    h.grace -= dt; h.schlapp -= dt; h.r = radiusFor(h.mass);
+    h.grace -= dt; h.schlapp -= dt; h.hunger += dt; h.nagt -= dt; h.r = radiusFor(h.mass);
     h.rShow += (h.r - h.rShow) * Math.min(1, dt * 4);
-    const st = stufeVon(h.mass); if (st !== h.stufe) { if (st > h.stufe) lochWaechst(h); h.stufe = st; }
+    const st = stufeVon(h.mass); if (st !== h.stufe) { if (st > h.stufe) lochWaechst(h); h.stufe = st;
+      if (st > h.spitze && !ende) { const n = AUFSTIEG * (st + 1); h.spitze = st; h.score += n; if (h.isPlayer) punkte(n, h, true, true); } }
     if ((h.guckT = (h.guckT || 0) - dt) <= 0) { h.guckT = 0.12; umschauen(h); }
     if (h.ct > 0 && (h.ct -= dt) <= 0) { h.cn = 0; h.cm = 1; if (h.isPlayer) hideCombo(); }   // Combo abgerissen
   }
@@ -798,8 +854,8 @@ for (const o of [...faders, BOSS]) { const quer = Math.abs(Math.sin(o.g.rotation
 const HAEUSER = [...new Set(faders.map(o => o.link || [o]))];   // alle Stockwerke eines Hauses gehören zusammen
 const faellt = o => { if (o.gone || o.ph !== 1 || !o.body) return false; if (o.sunk) return true; const v = o.body.linvel(); return v.x * v.x + v.y * v.y + v.z * v.z > 0.36; };   // schneller als 0,6 m/s
 // Rundherum zählt ein Streifen von gut zwei Metern mit, damit du auch siehst, was neben dem Loch liegt.
-const verdeckt = (o, H, Dz) => { const p = o.g.position, r = player.rShow, v = r * 0.5, nah = p.z - o.bz - player.z - v, x = player.x + (camera.position.x - player.x) * clamp((p.z - player.z) / Dz, 0, 1);   // v: so weit vor der Lochmitte liegt der Punkt, den du sehen sollst, x: Blicklinie neben dem Haus
-  return p.z + o.bz > player.z - r * 0.7 - 1.2 && nah < Dz && Math.abs(p.x - x) < o.bx + r + 2.2 && o.h > H * Math.max(0, nah) / (Dz - v); };
+const verdeckt = (o, H, Dz) => { const F = fokus, p = o.g.position, r = F.rShow, v = r * 0.5, nah = p.z - o.bz - F.z - v, x = F.x + (camera.position.x - F.x) * clamp((p.z - F.z) / Dz, 0, 1);   // v: so weit vor der Lochmitte liegt der Punkt, den du sehen sollst, x: Blicklinie neben dem Haus
+  return p.z + o.bz > F.z - r * 0.7 - 1.2 && nah < Dz && Math.abs(p.x - x) < o.bx + r + 2.2 && o.h > H * Math.max(0, nah) / (Dz - v); };
 
 // Zu groß fürs Loch: Das Ding neigt sich um w (Richtung und Stärke) und dreht sich dabei um die Kante, die vom Loch weg zeigt. Nur im Bild, an seinem Platz ändert sich nichts.
 const _wq = new THREE.Quaternion(), _wa = new THREE.Vector3(), _wp = new THREE.Vector3(), _wd = new THREE.Vector3(), _q0 = new THREE.Quaternion(), _p0 = new THREE.Vector3();
@@ -813,16 +869,18 @@ function wackelt(k, w) {
 
 function updateVisuals(dt, now) {
   for (const h of holes) lochZeigen(h, dt, now);
-  player.grp.visible = player.alive && (running || gespielt);   // im Menü ist noch kein Loch da
+  player.grp.visible = (player.alive || !!player.opfer) && (running || gespielt);   // im Menü ist noch kein Loch da
   // Kamera schräg von hinten, fährt mit dem Loch nach oben und hinten: mit großem Loch siehst du mehr von der Karte
   if (camera.fov !== CAM.fov) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
-  const r = player.rShow, tilt = camTilt(r), camY = CAM.h * camZoom(r), camB = camY / Math.tan(tilt), camD = Math.hypot(camY, camB);
+  if (running && !paused) anfahrt += dt;
+  fokus = player.alive || !player.by?.alive ? player : player.by;
+  const F = fokus, r = F.rShow, tilt = camTilt(r), camY = CAM.h * camZoom(r) * naehe(), camB = camY / Math.tan(tilt), camD = Math.hypot(camY, camB);
   scene.fog.near = 40 + camD * 1.6; scene.fog.far = scene.fog.near + 250;
   // Am Kartenrand gibt es nur Wiese zu sehen: Dort bleibt die Kamera ein Stück zurück, das Loch rückt dafür aus der Bildmitte
   const fh = camera.fov / 2 * DEG, breit = Math.tan(fh) * camD * camera.aspect, unten = camB - camY / Math.tan(tilt + fh), oben = camY / Math.tan(Math.max(0.12, tilt - fh)) - camB, E = MAP + 4;
-  const mx = Math.max(0, E - breit * 0.8), zx = player.x + clamp(clamp(player.x, -mx, mx) - player.x, -breit * 0.4, breit * 0.4);
-  const zz = player.z + clamp(Math.min(Math.max(player.z, Math.min(0, oben * 0.5 - E)), Math.max(0, E - unten * 0.8)) - player.z, -unten * 0.42, oben * 0.26);
-  const k3 = Math.min(1, dt * 3), k5 = Math.min(1, dt * 5), c = camera.position;
+  const mx = Math.max(0, E - breit * 0.8), zx = F.x + clamp(clamp(F.x, -mx, mx) - F.x, -breit * 0.4, breit * 0.4);
+  const zz = F.z + clamp(Math.min(Math.max(F.z, Math.min(0, oben * 0.5 - E)), Math.max(0, E - unten * 0.8)) - F.z, -unten * 0.42, oben * 0.26);
+  const k3 = Math.min(1, dt * (anfahrt < ANFAHRT + 0.5 ? 7 : 3)), k5 = Math.min(1, dt * 5), c = camera.position;
   c.x += (zx - c.x) * k3; c.y += (camY - c.y) * k3; c.z += (zz + camB - c.z) * k3;
   camLook.x += (zx - camLook.x) * k5; camLook.y += (0 - camLook.y) * k5; camLook.z += (zz - 0.5 - camLook.z) * k5;
   camera.lookAt(camLook);
@@ -848,9 +906,10 @@ function updateVisuals(dt, now) {
   for (const o of PH.beruhigt) if (!o.gone) sync(o);
   PH.beruhigt.length = 0;
   for (const [k, w] of PH.wackler) wackelt(k, w);
+  huepfen(dt);
 
   // Häuser zwischen Kamera und Loch durchsichtig machen, immer das ganze Haus
-  const H = c.y, Dz = Math.max(1, c.z - player.z), k8 = Math.min(1, dt * 8);
+  const H = c.y, Dz = Math.max(1, c.z - F.z), k8 = Math.min(1, dt * 8);
   for (const haus of HAEUSER) {
     let weg = gespielt && haus.some(o => !o.gone && verdeckt(o, H, Dz));
     if (weg && haus.some(faellt)) haus.sturz = 0.6; else if (haus.sturz > 0) haus.sturz -= dt;   // kippt oder sinkt es gerade, willst du es sehen
@@ -880,13 +939,23 @@ function updateVisuals(dt, now) {
   }
   zeige(arrow, weit);
   for (const b of bots) {
-    const p = b.alive ? amSchirm(b.x, 0.5, b.z - b.rShow * 1.4) : null; zeige(b.tag, p && p.da); if (!p || !p.da) continue;
-    stelle(b.tag, p.x, p.y);
+    const p = b.alive ? amSchirm(b.x, 0.5, b.z - b.rShow * 1.4) : null; zeige(b.tag, p && p.da);
     // grün = Beute (du kannst es schlucken), rot = Gefahr (es kann dich schlucken)
     const rel = !player.alive ? '' : r >= b.rShow * SCHLUCKT ? 'prey' : b.rShow >= r * SCHLUCKT ? 'danger' : '';
-    if (rel !== b.rel) { b.rel = rel; b.tag.className = 'tag ' + rel; }
+    if (rel !== b.rel) { b.rel = rel; b.tag.className = 'tag ' + rel; b.rand.className = 'rand ' + rel; }
+    if (p && p.da) stelle(b.tag, p.x, p.y);
+    randZeigen(b, running && !ende && p && rel && b.grace <= 0 ? amSchirm(b.x, 0, b.z) : null);
   }
-  Object.assign(view, { tilt, y: camY, back: camB, x: player.x, z: player.z });
+  Object.assign(view, { tilt, y: camY, back: camB, x: F.x, z: F.z });
+}
+
+// Ist ein Gegner in der Nähe, aber nicht im Bild? Dann schaut sein Gesicht vom Bildrand herein, grün umrandet als Beute, rot als Gefahr
+function randZeigen(b, p) {
+  const rx = p ? Math.abs(p.x - innerWidth / 2) : 0, ry = p ? Math.abs(p.y - innerHeight / 2) : 0, raus = !!p && (p.z > 1 || rx > innerWidth / 2 + 6 || ry > innerHeight / 2 + 6) && Math.hypot(b.x - player.x, b.z - player.z) < 34 + 7 * Math.max(player.rShow, b.rShow);
+  zeige(b.rand, raus); if (!raus) return;
+  const cx = innerWidth / 2, cy = innerHeight / 2, dreh = p.z > 1 ? -1 : 1, vx = (p.x - cx) * dreh, vy = (p.y - cy) * dreh, k = Math.min((cx - 40) / Math.abs(vx || 1), (cy - 40) / Math.abs(vy || 1));
+  const x = cx + vx * k; let y = cy + vy * k; if (y < 190 && (x < 270 || x > innerWidth - 230)) y = 190;   // nicht unter die Anzeigen oben links und rechts
+  stelle(b.rand, x, y); b.rand.firstElementChild.style.transform = `rotate(${Math.atan2(vy, vx)}rad) translate(29px)`;
 }
 
 function podium(ranked, sub) {   // Siegerpodest: Platz 2 links, 1 in der Mitte, 3 rechts
@@ -936,7 +1005,7 @@ function endRound() {
     unlocked = LOOKS.filter(l => lookOk(l) && !vorher.includes(l));
     saveMe();
   }
-  const title = battle ? (place === 1 ? 'Gewonnen!' : player.out ? 'Ausgeschieden!' : 'Zeit um!') : 'Zeit um!';
+  const title = !solo && place === 1 ? 'Gewonnen!' : battle && player.out ? 'Ausgeschieden!' : 'Zeit um!';
   const kills = h => h.kills + (h.kills === 1 ? ' Kill' : ' Kills');
   const sub = battle ? h => h.out ? 'raus' : kills(h) : h => fmt(h.score) + ' Punkte';
   karte(`
@@ -1019,7 +1088,7 @@ window.__lf = { CAM, SND, startPlatz, scene, player, holes, objects, ALLE, START
   auto(on = true) { autopilot = on; if (!running) startGame(); },   // Autopilot in Echtzeit (zum Zuschauen)
   look(id) { setLook(player, lookById(id)); },
   bild(dt, uhr) { updateVisuals(dt, uhr); },   // ein Bild weiterrechnen (für Zeitlupen, solange Pause ist)
-  waechst: lochWaechst, zeichnen() { zeichne(view, 0); },
+  waechst: lochWaechst, beisst: lochBeisst, schluckt(h, q, o) { lochKaut(h, q, o); lochSchluckt(h, q); }, zeichnen() { zeichne(view, 0); },
   view(x, z, R) {   // Kamera sofort an eine Stelle setzen (für Vergleichsbilder)
     gespielt = true; Object.assign(player, { x, z, r: R, rShow: R, mass: massFor(R) });
     const y = CAM.h * camZoom(R); camera.position.set(x, y, z + y / Math.tan(camTilt(R))); camLook.set(x, 0, z - 0.5);

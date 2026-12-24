@@ -196,8 +196,9 @@ export function buildWorld(objects) {
     const idx = new Uint32Array(ni[0] + ni[1] + ni[2] + ni[3]), at = [0, ni[0], ni[0] + ni[1], ni[0] + ni[1] + ni[2]];
     let v = 0;
     for (const o of list) {
-      const st = at.slice(); let lo = 1e9, hi = -1e9, r2 = 0, dreht = false, stoff = 0; const v0 = v;
+      const st = at.slice(); let lo = 1e9, hi = -1e9, r2 = 0, dreht = false, stoff = 0; const v0 = v, farben = new Map();
       for (const t of o.parts) {
+        { const e = partSize(t); farben.set(t.hex, (farben.get(t.hex) || 0) + e[0] * e[1]); }
         const { p, n, d } = loadPart(t), b = t.b, T = Math.min(127, Math.round(lineOf(t) / 0.16 * 127)), G = Math.round(clamp(t.gl, -1, 1) * 127), k = t.cls & 31;
         if ((k >= 6 && k <= 10) || k === 21) dreht = true;
         const w = k >= 1 && k <= 4 ? 4 : k === 11 || k === 12 ? 3 : k === 16 ? 2 : k === 5 ? 1 : 0; if (w > stoff) stoff = w;   // Beine, Pfoten, Räder, Blätter: daran erkennt der Ton, was es ist
@@ -220,6 +221,7 @@ export function buildWorld(objects) {
       o.cy = cy; o.cr = Math.sqrt(r2) + (dreht ? 1.5 : 0.25);                              // Hüllkugel: Was nicht im Bild ist, wird nicht gezeichnet
       o.st = Int32Array.of(st[0], at[0] - st[0], st[1], at[1] - st[1], st[2], at[2] - st[2], st[3], at[3] - st[3]);
       o.klang = ['', 'laub', 'blech', 'tier', 'mensch'][stoff]; o.parts = null;
+      o.krume = [...farben].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([hex]) => new THREE.Color(hex));   // die drei Hauptfarben: So sehen die Krümel aus
     }
     const g = new THREE.BufferGeometry(), A = (name, arr, n, norm) => g.setAttribute(name, new THREE.BufferAttribute(arr, n, norm));
     A('aPos', aPos, 4); A('aNor', aNor, 4, true); A('aDir', aDir, 4, true); A('aCol', aCol, 4, true); A('aUv', aUv, 2); A('aId', aId, 2);

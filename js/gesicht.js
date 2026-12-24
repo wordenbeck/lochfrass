@@ -40,8 +40,9 @@ export function augenBauen(liste, { weiss = '#ffffff', farbe = '#2fd3b9', schlit
 const zieh = (a, b, k) => a + (b - a) * k;
 // Pro Bild: wohin schauen, wie weit sind die Augen offen? h.blick = { x, z, art } setzt main.js: art 'angst' (größeres Loch), 'gier' (kleineres Loch), 'futter' oder leer
 export function augenLeben(A, h, dt) {
-  const u = A.u, b = h.blick || {}, L = u.uLid.value, B = u.uBlick.value, angst = b.art === 'angst', gier = b.art === 'gier'; let zx = 0, zy = -0.25;
+  const u = A.u, b = h.blick || {}, L = u.uLid.value, B = u.uBlick.value, angst = b.art === 'angst', nagt = h.nagt > 0 && !angst && !!h.nagO, gier = b.art === 'gier' || nagt; let zx = 0, zy = -0.25;
   if (h.mundT > 0) zy = -1;   // schaut dem Bissen nach
+  else if (h.fang || nagt) { const p = (h.fang ? h.fang.o : h.nagO).g.position, dx = p.x - h.x, dy = h.z - p.z, l = Math.hypot(dx, dy) || 1; zx = dx / l; zy = dy / l; }
   else if (b.art) { const dx = b.x - h.x, dy = -(b.z - h.z), l = Math.hypot(dx, dy) || 1, k = Math.min(1, l / (h.rShow * 1.1)); zx = dx / l * k; zy = dy / l * k; }
   else if (h.fahrt > 0.15) { zx = h.fx; zy = -h.fz; }
   else { if ((A.zuckT -= dt) < 0) { A.zuckT = 0.6 + Math.random() * 1.8; const a = Math.random() * 6.283, r = Math.random() < 0.3 ? 0.2 : 0.9; A.zx = Math.cos(a) * r; A.zy = Math.sin(a) * r; } zx = A.zx; zy = A.zy; }   // steht still: sieht sich um

@@ -92,11 +92,16 @@ export function verkehrsZeit(dt) { VERKEHR.t += dt; U.uAmpel.value = VERKEHR.t; 
 
 // Vorfahrt: Wer zuerst an der Kreuzung ist, fährt zuerst. Geradeaus auf derselben Straße geht gemeinsam, beim Abbiegen fährt man allein.
 const KREUZ = new Map();   // Kreuzung → Fahrzeuge, die gerade darüber dürfen
-function anmelden(o, r, movers, zwang) {   // zwang 1: steht schon mitten drauf · 2: hat lange gewartet und die Kreuzung ist frei, alle anderen müssen sich neu anstellen
+const drauf = (q, x, z) => {   // Ist q schon auf der Kreuzung (x | z)? Oder angemeldet und so schnell, dass es nicht mehr anhalten kann?
+  const c = q.drive, p = q.g.position, X = c.ax === 'x'; if (c.curve) return Math.hypot(p.x - x, p.z - z) < 5;
+  const vor = (X ? x - p.x : z - p.z) * c.dir; return Math.abs(X ? p.z - z : p.x - x) < 3 && vor < HALT + q.hl + (c.kr && c.v > 0.5 ? c.v * 0.4 : -1.2) && vor > -3.6 - q.hl * 0.7; };
+function anmelden(o, r, movers, zwang) {   // zwang 1: steht schon mitten drauf · 2: hat lange gewartet, alle, die noch vor der Kreuzung stehen, müssen sich neu anstellen · 3: hat ewig gewartet und fährt auf jeden Fall
   const c = o.drive, X = c.ax === 'x', x = X ? r : c.rc, z = X ? c.rc : r, k = x * 1000 + z; let m = KREUZ.get(k); if (!m) KREUZ.set(k, m = new Set());
-  if (zwang === 2) { for (const q of m) q.drive.kr = null; m.clear(); }
+  const kreuzt = q => q.drive.ax !== c.ax || c.pending || q.drive.pending || q.drive.curve;
+  if ((zwang || 0) % 2 === 0) for (const q of movers) if (q.drive && q !== o && !q.gone && q.ph === 0 && kreuzt(q) && drauf(q, x, z)) return false;   // wer schon drauf ist, hat immer Vorrang
+  if (zwang > 1) for (const q of m) if (!drauf(q, x, z)) { q.drive.kr = null; m.delete(q); }
   if (!zwang) {
-    for (const q of m) { if (q.gone || q.ph !== 0) { m.delete(q); q.drive.kr = null; } else if (q.drive.ax !== c.ax || c.pending || q.drive.pending || q.drive.curve) return false; }
+    for (const q of m) { if (q.gone || q.ph !== 0) { m.delete(q); q.drive.kr = null; } else if (kreuzt(q)) return false; }
     if (c.pending) { const e = c.pending.cv, n = c.pending.cv.end;   // Abbiegen: in der neuen Spur muss Platz sein
       for (const q of movers) if (q.drive && q !== o && !q.gone && q.ph === 0 && q.drive.ax === n.ax && q.drive.dir === n.dir && Math.hypot(q.g.position.x - e.x[3], q.g.position.z - e.z[3]) < o.hl + q.hl + 1) return false; }
   }
@@ -145,7 +150,7 @@ export function driveCar(o, movers, dt, holes) {
   if (c.kr && !c.curve && ((X ? c.kr.x : c.kr.z) - s) * c.dir < -3.6 - o.hl * 0.7) { c.kr.m.delete(o); c.kr = null; }   // Kreuzung wieder frei
   if (!c.kr && !c.curve) for (const r of ROADS) { const m = (r - s) * c.dir, d = m - HALT - o.hl; if (m < -3.6 - o.hl * 0.7 || d > 5) continue;
     if (d < -1.2) anmelden(o, r, movers, 1);   // schon mittendrin
-    else if ((VERKEHR.ampeln && rot(c.ax)) || (d < 2.5 && !anmelden(o, r, movers, c.halt > 7 && (c.halt > 16 || !besetzt(o, movers, X ? r : c.rc, X ? c.rc : r, 3)) ? 2 : 0))) { v = Math.min(v, Math.max(0, d * 1.6)); c.halt = VERKEHR.ampeln && rot(c.ax) ? 0 : (c.halt || 0) + dt; }
+    else if ((VERKEHR.ampeln && rot(c.ax)) || (d < 2.5 && !anmelden(o, r, movers, c.halt > 18 ? 3 : c.halt > 7 ? 2 : 0))) { v = Math.min(v, Math.max(0, d * 1.6)); c.halt = VERKEHR.ampeln && rot(c.ax) ? 0 : (c.halt || 0) + dt; }
     if (c.kr) c.halt = 0; break; }
   c.v += (v - c.v) * Math.min(1, dt * (v < c.v ? 7 : 1.8)); if (c.v < 0.02) c.v = 0;
   o.ang = (o.ang + c.v * dt / 0.4) % 6.28319;
@@ -158,7 +163,7 @@ export function driveCar(o, movers, dt, holes) {
   }
   const dx = X ? c.dir : 0, dz = X ? 0 : c.dir;
   const along = (X ? p.x : p.z) + c.dir * c.v * dt, lane = laneOf(c.ax, c.rc, c.dir), kk = Math.min(1, dt * c.v * 0.7), ende = along * c.dir > MAP - 6, ol = laneOf(c.ax, c.rc, -c.dir);
-  if (ende && (c.dreh = (c.dreh || 0) + dt) < 5 && besetzt(o, movers, X ? along : ol, X ? ol : along, o.hl + 0.4)) { c.v = 0; return; }   // Straßenende: erst wenden, wenn die Gegenspur frei ist
+  if (ende && (c.dreh = (c.dreh || 0) + dt) < 14 && besetzt(o, movers, X ? along : ol, X ? ol : along, o.hl + 0.4)) { c.v = 0; return; }   // Straßenende: erst wenden, wenn die Gegenspur frei ist
   if (X) { p.x = along; p.z += (lane - p.z) * kk; } else { p.z = along; p.x += (lane - p.x) * kk; }   // sanft zurück in die Spur
   const soll = Math.atan2(-dz, dx); o.g.rotation.set(0, ry + dreh(ry, soll) * Math.min(1, dt * 8), 0);
   if (ende) {   // Straße endet: wenden
@@ -169,7 +174,7 @@ export function driveCar(o, movers, dt, holes) {
     const ahead = (r - along) * c.dir;
     if (ahead <= 0 || ahead > HALT + o.hl + 5 || r === c.decided) continue;
     c.decided = r;
-    if (Math.random() < 0.35) {
+    if (!c.kr && Math.random() < 0.35) {   // wer schon zum Geradeausfahren angemeldet ist, biegt nicht mehr ab
       const nd = Math.random() < 0.5 ? 1 : -1, nAx = X ? 'z' : 'x', nl = laneOf(nAx, r, nd), ol = laneOf(c.ax, c.rc, c.dir);
       const kx = X ? nl : ol, kz = X ? ol : nl, nx = X ? 0 : nd, nz = X ? nd : 0;   // k = Schnittpunkt der beiden Spuren
       const sx = kx - dx * TURN_R, sz = kz - dz * TURN_R, at = X ? sx : sz;

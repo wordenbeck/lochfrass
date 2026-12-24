@@ -125,6 +125,7 @@ XP, die jede Stufe braucht (`env.xp`), je Welt eingemessen:
 ## Wie die Welt reagiert (`js/leben.js`)
 - Leute und Tiere, die hineinpassen würden, erschrecken, reißen die Arme hoch und rennen kurz weg. Knapp jeder Fünfte merkt nichts
 - Autos bremsen vor einem gefährlich großen Loch und hupen. Wer 2,6 s gestanden hat, fährt trotzdem weiter
+- Vorfahrt: Wer zuerst da ist, fährt zuerst. Wer schon auf der Kreuzung ist, hat immer Vorrang, auch vor jemandem, der lange gewartet hat. Gemessen auf der ganzen Karte: 0,2 leichte Berührungen pro Runde beim Wenden am Rand, vorher 0,7 und manchmal zwei Autos mitten durcheinander
 - Töne: Menschen, Tiere, Blech und Laub klingen verschieden, die Tonhöhe steigt mit der Combo
 
 ## Physik-Regeln (`js/physics.js`)

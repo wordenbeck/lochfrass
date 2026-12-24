@@ -23,10 +23,10 @@ export function strassenOrdnen(spur, rand) { LANE = spur;
       const s = Math.sign(p[k] - rc) || 1, weg = Math.sign(p[l] - ROADS.reduce((a, r) => Math.abs(r - p[l]) < Math.abs(a - p[l]) ? r : a)) || 1; let ziel = null;
       for (const d of [4.9, 5.6, 6.3, 7]) for (const v of [0, 1.2, 2.4]) for (const u of [s, -s]) { if (ziel) break; const q = { x: 0, z: 0 }; q[k] = rc + u * d; q[l] = p[l] + weg * v; if (!inBlocked(q.x, q.z) && isFree(q.x, q.z, o.rad * 0.7)) ziel = q; }
       if (ziel) { p.x = ziel.x; p.z = ziel.z; gridAdd(o); } } }
-  // Fahrende Fahrzeuge: beim Start steht keins in einem anderen oder mitten auf einer Kreuzung
+  // Fahrende Fahrzeuge: beim Start steht keins in einem anderen und jedes vor seiner Haltelinie
   const F = objects.filter(o => o.drive);
   F.forEach((o, i) => { const c = o.drive, p = o.g.position, [k, l] = c.ax === 'x' ? ['x', 'z'] : ['z', 'x']; p[l] = laneOf(c.ax, c.rc, c.dir);
-    const eng = () => ROADS.some(r => Math.abs(p[k] - r) < 4 + o.hl) || F.some((q, j) => j < i && q.drive.ax === c.ax && q.drive.rc === c.rc && q.drive.dir === c.dir && Math.abs(q.g.position[k] - p[k]) < o.hl + q.hl + 1.5);
+    const eng = () => ROADS.some(r => Math.abs(p[k] - r) < HALT + o.hl + 0.4) || F.some((q, j) => j < i && q.drive.ax === c.ax && q.drive.rc === c.rc && q.drive.dir === c.dir && Math.abs(q.g.position[k] - p[k]) < o.hl + q.hl + 1.5);
     for (let n = 0; n < 90 && eng(); n++) { p[k] += 1.9; if (p[k] > MAP - 8) p[k] = 8 - MAP; } }); }
 export const laneOf = (ax, rc, dir) => ax === 'x' ? rc + dir * LANE : rc - dir * LANE;
 
